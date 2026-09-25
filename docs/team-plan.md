@@ -884,6 +884,30 @@ work as your own; a truthful level 3 declaration is not that, and an untruthful 
 **Decide the level as a group at F0, write it down, and revisit it honestly at F8.** If the answer at F8 is
 3, declare 3. It costs nothing and protects everything.
 
+### The documents this plan cites do not exist in this repository yet
+
+This plan refers to `architecture.md` 21 times and `roadmap.md` six times, at specific section numbers —
+§10 for the protocol, §8.3–§8.4 for the billing rules, §15 for the traceability matrix. **Neither file is in
+this repository.** The only versions that exist were AI-generated, in the reference repository.
+
+That creates a quiet trap. The first person to follow a reference finds nothing, and the obvious fix is to
+copy the file across. That single act is what converts the whole submission to level 3, and it will feel
+like a small convenience at the time.
+
+There are two defensible paths, and they are both fine — what is not fine is drifting into the second
+without noticing:
+
+**Write them yourselves.** F0 already schedules the `architecture.md` skeleton with the ADR table waiting.
+The protocol section gets written at F1 by whoever holds the contract issue, and the billing rules at P3 by
+whoever holds the domain issue — in both cases *before* the implementation, as the piece tables already say.
+This is slower and it keeps level 2 genuinely available, because the reasoning is demonstrably yours.
+
+**Port them, and declare level 3.** The ported document is AI-generated content in your submission, so it
+belongs in the logs and in the declaration. Perfectly legitimate, and much faster — but say so.
+
+The references themselves survive either way: they are by section number, so if you write to the same
+section numbers, nothing in this plan needs editing.
+
 ---
 
 ## 13. Summary — what each person can do with no help at all
