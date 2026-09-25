@@ -1,49 +1,57 @@
 # ============================================================================
-#  One folder, one writer. Reviews route automatically to the other three.
+#  INERT. Every rule below is commented out, so this file currently assigns no
+#  owners and enforces nothing. That is deliberate.
 #
-#  !! THE ROLE MAP BELOW IS A PROPOSAL, NOT A DECISION. !!
-#  Swap the four handles if you agree on a different split at your F0 meeting,
-#  then update the "Handles" table in docs/team-plan.md section 8 to match.
+#  The four roles are not assigned to people yet - the team is claiming work
+#  from the board instead (see docs/team-plan.md, "How work is claimed"). A
+#  CODEOWNERS that named people now would be a guess, and a guess in this file
+#  silently routes review requests to the wrong person.
 #
-#    R1 - Contract and server core  -> @Loganxgreaves
-#    R2 - Server edge and ops       -> @Murrisk
-#    R3 - Client                    -> @Amin2408
-#    R4 - Test, delivery, docs      -> @Sommie6060
+#  ACTIVATE IT WHEN STREAMS GET CLAIMED:
+#    1. Decide who holds each of R1-R4. They need not be the same person for
+#       every piece, but for this file to mean anything it has to be stable.
+#    2. Uncomment the block below and replace ROLE_R1..ROLE_R4 with the four
+#       GitHub handles.
+#    3. Update the handles table in docs/team-plan.md section 8 to match.
+#    4. Turn on "Require review from Code Owners" in Settings -> Branches.
+#
+#  Doing step 4 without step 2 means nobody's review is required, which is the
+#  state you are in right now.
 # ============================================================================
 
 # --- R1: contract and server core -------------------------------------------
-/src/SmartMeter.Contracts/                    @Loganxgreaves
-/src/SmartMeter.Server/Domain/                @Loganxgreaves
-/src/SmartMeter.Server/Storage/               @Loganxgreaves
-/src/SmartMeter.Server/Configuration/         @Loganxgreaves
-/architecture.md                              @Loganxgreaves
+# /src/SmartMeter.Contracts/                    ROLE_R1
+# /src/SmartMeter.Server/Domain/                ROLE_R1
+# /src/SmartMeter.Server/Storage/               ROLE_R1
+# /src/SmartMeter.Server/Configuration/         ROLE_R1
+# /architecture.md                              ROLE_R1
 
 # --- R2: server edge and operations -----------------------------------------
-/src/SmartMeter.Server/Transport/             @Murrisk
-/src/SmartMeter.Server/Messaging/             @Murrisk
-/src/SmartMeter.Server/Security/              @Murrisk
-/src/SmartMeter.Server/Alerts/                @Murrisk
-/src/SmartMeter.Server/Program.cs             @Murrisk
-/src/SmartMeter.Server/ServerComposition.cs   @Murrisk
-/Dockerfile                                   @Murrisk
-/docker-compose.yml                           @Murrisk
+# /src/SmartMeter.Server/Transport/             ROLE_R2
+# /src/SmartMeter.Server/Messaging/             ROLE_R2
+# /src/SmartMeter.Server/Security/              ROLE_R2
+# /src/SmartMeter.Server/Alerts/                ROLE_R2
+# /src/SmartMeter.Server/Program.cs             ROLE_R2
+# /src/SmartMeter.Server/ServerComposition.cs   ROLE_R2
+# /Dockerfile                                   ROLE_R2
+# /docker-compose.yml                           ROLE_R2
 
 # --- R3: client --------------------------------------------------------------
-/src/SmartMeter.Client.Core/                  @Amin2408
-/src/SmartMeter.Client/                       @Amin2408
+# /src/SmartMeter.Client.Core/                  ROLE_R3
+# /src/SmartMeter.Client/                       ROLE_R3
 
 # --- R4: test, delivery and specifications -----------------------------------
-/tests/*/Support/                             @Sommie6060
-/tests/SmartMeter.Integration.Tests/          @Sommie6060
-/.github/                                     @Sommie6060
-/scripts/                                     @Sommie6060
-/SmartMeter.sln                               @Sommie6060
-/Directory.Build.props                        @Sommie6060
-/Directory.Packages.props                     @Sommie6060
-/roadmap.md                                   @Sommie6060
-/README.md                                    @Sommie6060
-/docs/                                        @Sommie6060
+# /tests/*/Support/                             ROLE_R4
+# /tests/SmartMeter.Integration.Tests/          ROLE_R4
+# /.github/                                     ROLE_R4
+# /scripts/                                     ROLE_R4
+# /SmartMeter.sln                               ROLE_R4
+# /Directory.Build.props                        ROLE_R4
+# /Directory.Packages.props                     ROLE_R4
+# /roadmap.md                                   ROLE_R4
+# /README.md                                    ROLE_R4
+# /docs/                                        ROLE_R4
 
-# Deliberately NOT owned by @Sommie6060:
-#   tests/*/**/*Tests.cs outside Support/ — each author writes the tests for
+# Deliberately NOT owned by R4, whenever this goes live:
+#   tests/*/**/*Tests.cs outside Support/ - each author writes the tests for
 #   their own classes. See docs/team-plan.md section 2.

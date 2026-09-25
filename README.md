@@ -18,23 +18,26 @@ Module **55-609995-AF — Designing and Developing Enterprise Systems** (70% wei
 
 ## The four roles
 
-Provisional until the first Friday meeting; see §8 of the team plan.
+A role is a **stream of work, not a person**. All 36 issues on the board start unassigned; you claim one by
+assigning yourself. See §5 of the team plan, "How work is claimed".
 
-| Role | Scope | Handle |
+| Role | Scope | Who holds it |
 |---|---|---|
-| R1 | Contract and server core | `@Loganxgreaves` |
-| R2 | Server edge and operations | `@Murrisk` |
-| R3 | Client | `@Amin2408` |
-| R4 | Test, delivery and specifications | `@Sommie6060` |
+| R1 | Contract and server core | *unclaimed* |
+| R2 | Server edge and operations | *unclaimed* |
+| R3 | Client | *unclaimed* |
+| R4 | Test, delivery and specifications | *unclaimed* |
 
 ## Rules that are not optional
 
-- **One folder, one writer.** `.github/CODEOWNERS` encodes this. If you need a change in someone else's
-  folder, open a task; do not edit it.
-- **No direct pushes to `main`.** Every change arrives as a pull request with one approval.
+- **One folder, one writer** — once streams are claimed. `.github/CODEOWNERS` is committed but inert until
+  then, so nothing is enforced yet. Read that file's header before you rely on it.
+- **Claim a whole issue, not half of one.** A row is sized as one unit of work.
 - **The seams are frozen on purpose.** Changing one is a conversation between everyone who consumes it,
   not a commit. Use the [Seam change template](.github/ISSUE_TEMPLATE/seam-change.yml).
-- **Commit as yourself, on your own account.** The brief expects commits from all four members.
+- **Commit as yourself, on your own account.** The brief expects commits from all four members, and
+  `git shortlog` is not arguable.
+- **No direct pushes to `main`** once branch protection is on. Every change arrives as a PR with one approval.
 
 ## An AI Transparency Declaration is required
 

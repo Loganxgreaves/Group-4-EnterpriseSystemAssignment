@@ -2,7 +2,9 @@
 
 **Module:** 55-609995-AF *Designing and Developing Enterprise Systems* — Prototype implementation
 **Deadline:** 3 December 2026, 15:00 · **Weighting:** 70% · **Format:** source code + video (≤30 min)
-**Group:** 4 · **Sprint window:** Friday 2 October → Friday 27 November (nine weekly gates)
+**Group:** 4 · **Sprint window:** Friday 25 September → Friday 20 November (nine weekly gates)
+**Deadline slack:** F8 lands 20 November, thirteen days before the 3 December deadline. Spend it on the
+video and the declaration, not on features.
 
 > `roadmap.md` says **what to build and in what order**. This document says **who builds which part, and
 > how four people work at the same time without waiting for each other**.
@@ -293,12 +295,15 @@ agreed AITS level, the per-member AI-usage log and the role assignment (§8) exi
 | **R1** | The solution and every project file; `global.json`, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`; the `architecture.md` skeleton with the §17 ADR table empty and waiting | Pure scaffolding: project files and compiler settings, no behaviour | `M` |
 | **R2** | A throwaway broker that starts, accepts a connection and echoes a payload; it is deleted at F1. Ports, hosts and credentials read from configuration | A broker needs no client and no domain model | `M` |
 | **R3** | The Avalonia project scaffolded and a window that opens; screenshots of the same window on macOS and Windows. `ClientOptions` and the `IUiDispatcher` seam defined | A window needs no server | `M` |
-| **R4** | `ci.yml` (restore → build `-warnaserror` → test → coverage artefact) on Ubuntu **and** Windows; `.gitignore`, `.gitattributes` with `* text=auto eol=lf`; `.github/CODEOWNERS`; branch protection; empty-but-green test projects; the AI-usage log template | CI runs against an empty solution; every other item is configuration | `L` |
+| **R4** | `ci.yml` (restore → build `-warnaserror` → test → coverage artefact) on Ubuntu **and** Windows; `.gitignore`, `.gitattributes` with `* text=auto eol=lf`; the inert `.github/CODEOWNERS` template of §7; branch protection; empty-but-green test projects; the AI-usage log template | CI runs against an empty solution; every other item is configuration | `L` |
 
-**Two structural decisions taken here, not later.** The `CODEOWNERS` file of §7 goes in at F0 — retrofitting
-review ownership after people are used to merging freely is much harder than starting with it. And the
-**Windows verification at F0, not F8**: the group work means not everyone is on a Mac, and `run-demo.sh`
-uses `/dev/tcp`, which does not exist on Windows.
+**One structural decision taken here, not later: the Windows verification at F0, not F8.** The group work
+means not everyone is on a Mac, and `run-demo.sh` uses `/dev/tcp`, which does not exist on Windows.
+Discovering that at F8 is the classic version of this mistake.
+
+**One decision deliberately deferred: `CODEOWNERS` stays inert until the streams are claimed.** The file
+lands at F0 so the structure is in place, but every rule is commented out, because the roles have no
+holders yet and a guessed owner is worse than none. The reasoning is in §7.
 
 ---
 
@@ -500,6 +505,35 @@ the warning below).
 | **R3** | The live-demo segments: twelve meters reporting, a bill updating per reading, the client's architecture and key code — **plus the usability narrative** (why the dashboard looks like that) | Recording your own work | `M` |
 | **R4** | The testing and technology segments; the traceability and coverage narrative; the AITS declaration assembled from the AI-usage log; the peer-review forms circulated | Recording your own work | `M` |
 
+### How work is claimed
+
+The 36 issues on the board are **unassigned on purpose**. There is no standing "Logan does the server"
+rule. You claim work by assigning yourself to the issue, and the `role:` label tells you which of the four
+streams it belongs to.
+
+**A role is a stream, not a person.** R1–R4 classify work; they do not name anyone. The same person can
+hold items from two streams in the same piece, and a stream can change hands between pieces. What must not
+happen is a stream going unclaimed.
+
+**One rule makes self-service safe.** Nothing downstream can be built until the thing upstream is frozen.
+So the keystone is the P1 contract issue: if it is not claimed in week one, everybody else stalls at P2 with
+nothing to code against. Claim it first, or agree explicitly that it slips — but do not let it quietly
+become nobody's job.
+
+**Claim a whole row, not half of it.** A row is sized as one unit of work. Half a row is how the sizes in §9
+stop meaning anything.
+
+**The unglamorous items are the ones that go unclaimed.** Windows CI, the fakes and fixtures, the demo
+scripts, the traceability matrix, the AITS declaration — none of it is fun, all of it is marks. Five of the
+eight rubric rows are only evidenced by this kind of work. If the board still shows them unclaimed at F5,
+that is the imbalance §9 exists to catch, and it is caught late.
+
+**What the Friday meeting must produce:** the next piece's four rows claimed by name before anyone leaves.
+That is the whole ceremony. Self-service works right up until the week everyone assumes someone else took
+the tests.
+
+---
+
 ### Two brief requirements that are pass/fail and are checked here
 
 **Line 59: *"you will be asked to give a link to your shared Github repository and we will expect to see
@@ -554,7 +588,7 @@ settings, and they are the mechanism behind everything above.
 | Never commit to `main`. Branch per piece: `feat/p<piece>-<role>-<slug>` — e.g. `feat/p4-r1-billing-service` | `main` stays green and filmable; the branch prefix makes who-did-what obvious at a glance |
 | One PR per workstream, **never consolidated across roles** | A PR per person per week is the peer-review evidence, and it is what makes the balance check possible |
 | Every PR needs **one approval from someone who is not the author** | The brief rewards this; it also catches seam breaks |
-| CODEOWNERS routes the review automatically | Removes the "who reviews this?" conversation |
+| CODEOWNERS routes the review automatically, once the streams have holders | Removes the "who reviews this?" conversation. Inert until then — see below |
 | Squash merge, linear history, no force-push to `main` | One commit per PR keeps `shortlog` meaningful for the contribution check |
 | A PR is under ~400 changed lines, or it is split | Large PRs get rubber-stamped, and a rubber stamp is worse than no review |
 
@@ -585,43 +619,63 @@ is the same reason the rule exists as "keep `main` filmable".
 
 ### `.github/CODEOWNERS`
 
-```gitignore
-# One folder, one writer. Reviews route automatically to the other three.
-#
-# PROPOSAL, NOT A DECISION. This mapping is a starting point for the F0 meeting, not a
-# fait accompli. If F0 agrees a different split, swap the handles here and update the
-# handles table in section 8 to match. Nothing enforces this file until you turn on
-# "Require review from Code Owners" in branch protection, so early disagreement is free.
+The file is committed but **inert** — every rule is commented out. It assigns no owners today.
 
-/src/SmartMeter.Contracts/                    @Loganxgreaves
-/src/SmartMeter.Server/Domain/                @Loganxgreaves
-/src/SmartMeter.Server/Storage/               @Loganxgreaves
-/src/SmartMeter.Server/Configuration/         @Loganxgreaves
-/architecture.md                              @Loganxgreaves
-/src/SmartMeter.Server/Transport/             @Murrisk
-/src/SmartMeter.Server/Messaging/             @Murrisk
-/src/SmartMeter.Server/Security/              @Murrisk
-/src/SmartMeter.Server/Alerts/                @Murrisk
-/src/SmartMeter.Server/Program.cs             @Murrisk
-/src/SmartMeter.Server/ServerComposition.cs   @Murrisk
-/Dockerfile                                   @Murrisk
-/docker-compose.yml                           @Murrisk
-/src/SmartMeter.Client.Core/                  @Amin2408
-/src/SmartMeter.Client/                       @Amin2408
-/tests/*/Support/                             @Sommie6060
-/tests/SmartMeter.Integration.Tests/          @Sommie6060
-/.github/                                     @Sommie6060
-/scripts/                                     @Sommie6060
-/SmartMeter.sln                               @Sommie6060
-/Directory.Build.props                        @Sommie6060
-/Directory.Packages.props                     @Sommie6060
-/roadmap.md                                   @Sommie6060
-/README.md                                    @Sommie6060
-/docs/                                        @Sommie6060
+That is not laziness, it is the honest state of the project. The four roles are streams rather than
+appointments, and the team claims work from the board. A `CODEOWNERS` naming people before those streams
+have holders would route review requests to whoever was guessed, and a wrong reviewer is worse than none,
+because it looks like the change was reviewed.
+
+Activate it when the streams get claimed:
+
+1. Agree who holds each of R1–R4. It need not be the same person every piece, but it has to be stable
+   enough to write down.
+2. Replace `ROLE_R1`…`ROLE_R4` with the four GitHub handles and uncomment the block.
+3. Update the handles table in §8 to match. Do not let the file and the document disagree.
+4. **Only then** turn on *Require review from Code Owners* in branch protection.
+
+Step 4 without step 2 is the trap: the setting reads as "reviews are required" while no review is actually
+required.
+
+The mapping the file preserves:
+
+```gitignore
+# --- R1: contract and server core ---
+/src/SmartMeter.Contracts/                    ROLE_R1
+/src/SmartMeter.Server/Domain/                ROLE_R1
+/src/SmartMeter.Server/Storage/               ROLE_R1
+/src/SmartMeter.Server/Configuration/         ROLE_R1
+/architecture.md                              ROLE_R1
+
+# --- R2: server edge and operations ---
+/src/SmartMeter.Server/Transport/             ROLE_R2
+/src/SmartMeter.Server/Messaging/             ROLE_R2
+/src/SmartMeter.Server/Security/              ROLE_R2
+/src/SmartMeter.Server/Alerts/                ROLE_R2
+/src/SmartMeter.Server/Program.cs             ROLE_R2
+/src/SmartMeter.Server/ServerComposition.cs   ROLE_R2
+/Dockerfile                                   ROLE_R2
+/docker-compose.yml                           ROLE_R2
+
+# --- R3: client ---
+/src/SmartMeter.Client.Core/                  ROLE_R3
+/src/SmartMeter.Client/                       ROLE_R3
+
+# --- R4: test, delivery and specifications ---
+/tests/*/Support/                             ROLE_R4
+/tests/SmartMeter.Integration.Tests/          ROLE_R4
+/.github/                                     ROLE_R4
+/scripts/                                     ROLE_R4
+/SmartMeter.sln                               ROLE_R4
+/Directory.Build.props                        ROLE_R4
+/Directory.Packages.props                     ROLE_R4
+/roadmap.md                                   ROLE_R4
+/README.md                                    ROLE_R4
+/docs/                                        ROLE_R4
 ```
 
-Note the deliberate omission: `tests/*/.../*Tests.cs` outside `Support/` is **not** owned by `@Sommie6060` — that
-is the §2 refinement, expressed where it actually binds.
+Note the deliberate omission: `tests/**/*Tests.cs` outside `Support/` is **not** owned by R4 — that is the
+§2 refinement, expressed where it actually binds. Each author writes the tests for their own classes.
 
 ### CI gates (`ci.yml`)
 
@@ -667,26 +721,24 @@ The rule: **one file, one writer**. Where a file belongs to someone else and you
 | `roadmap.md`, `README.md`, `docs/team-plan.md` | the prose | **R4** |
 | `docs/contributions/r1-*.md`, `r2-*.md`, `r3-*.md` | each person's own sections, merged by the owner of the destination document | **R1 / R2 / R3** |
 
-### Handles — fill this in at F0
+### Handles — still blank, on purpose
 
-Make `.github/CODEOWNERS` agree with this table. Recording the mapping in the repository rather than only
-in GitHub's settings means the peer review can see who owned what.
-
-| Role | Person | GitHub handle |
+| Role | Who holds it | GitHub handle |
 |---|---|---|
-| R1 — Contract and server core | *(F0 decides)* | `@Loganxgreaves` |
-| R2 — Server edge and operations | *(F0 decides)* | `@Murrisk` |
-| R3 — Client | *(F0 decides)* | `@Amin2408` |
-| R4 — Test, delivery and specifications | *(F0 decides)* | `@Sommie6060` |
+| R1 — Contract and server core | *unclaimed* | — |
+| R2 — Server edge and operations | *unclaimed* | — |
+| R3 — Client | *unclaimed* | — |
+| R4 — Test, delivery and specifications | *unclaimed* | — |
 
-The handles above are a **proposal for F0 to accept or overwrite**, not a decision that has been made.
-The reasoning behind the suggestion: `@Loganxgreaves` already holds the most context on the wire format,
-and `@Sommie6060` administers the repository, which makes the settings-and-CI role cheaper for them.
+Work is claimed per piece, not appointed per role, so this table fills in as the board is claimed rather
+than at a meeting. Update it when the first piece's rows are taken, and keep `.github/CODEOWNERS` in step —
+those two drifting apart is how a change ends up merged by the person who wrote it.
 
-**Collaborator status — check this before F0.** Only `Loganxgreaves` (write) and `Sommie6060` (admin) are
-currently on this repository. `Amin2408` and `Murrisk` must be added by `@Sommie6060`; `@Loganxgreaves`
-does not have the permission to do it. The brief expects commits from all four members, so all four must
-actually push before 3 December — an account that exists but never commits is not evidence of contribution.
+**Four accounts, all of which must push.** `Loganxgreaves`, `Sommie6060`, `Amin2408` and `Murrisk` exist on
+GitHub, but as of the first meeting only `Loganxgreaves` (write) and `Sommie6060` (admin) are attached to
+this repository. `Sommie6060` must add the other two; `Loganxgreaves` does not have the permission. Until
+they are added they cannot be assigned issues, and the brief expects commits from all four members — an
+account that exists but never commits is not evidence of contribution.
 
 ---
 
