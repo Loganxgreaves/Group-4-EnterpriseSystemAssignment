@@ -1,0 +1,56 @@
+name: Seam change
+description: Propose a change to a frozen seam. Do not open this unless you genuinely cannot proceed.
+title: "[SEAM] <which seam> - <what you want to change>"
+labels: ["seam-change"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The four seams are frozen on purpose - that is the entire reason four people can work without
+        blocking each other. See `docs/team-plan.md` §3.
+
+        **Before opening this: can you fix it inside your own folder instead?** Nine times out of ten the
+        answer is yes, and the fix is to write the fake.
+
+  - type: dropdown
+    id: seam
+    attributes:
+      label: Which seam
+      options:
+        - "Seam 1 - SmartMeter.Contracts (frozen F1)"
+        - "Seam 2 - repository interfaces, Server/Storage/Repositories.cs (frozen F2)"
+        - "Seam 3 - IMeterConnection (frozen F3)"
+        - "Seam 4 - test fakes and fixtures in tests/*/Support (frozen F3)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: blocked
+    attributes:
+      label: What you are trying to do that this blocks
+      description: The task you are actually stuck on, not the change you want.
+    validations:
+      required: true
+
+  - type: textarea
+    id: change
+    attributes:
+      label: Smallest change that would unblock you
+    validations:
+      required: true
+
+  - type: input
+    id: callers
+    attributes:
+      label: Who else consumes this seam
+      description: "@-mention them. All of them must approve before this merges."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternative
+    attributes:
+      label: Could a fake or an adapter let you avoid this entirely?
+      description: Describe the alternative you rejected and why. "I did not consider one" is not an answer.
+    validations:
+      required: true

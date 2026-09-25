@@ -1,0 +1,103 @@
+name: Task
+description: A single piece of work, owned by one person, inside one piece-week.
+title: "[P<n>] <short imperative title>"
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One task, one owner, one piece-week. If it needs two people, it is two tasks.
+        See `docs/team-plan.md` §5 for the piece-week definitions and §9 for the sizes.
+
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Owner
+      description: The single person accountable for this landing. Not a team.
+      options:
+        - R1 - Contract and server core
+        - R2 - Server edge and operations
+        - R3 - Client
+        - R4 - Test, delivery and specifications
+        - unassigned
+    validations:
+      required: true
+
+  - type: dropdown
+    id: piece
+    attributes:
+      label: Piece-week
+      description: Which Friday gate does this feed?
+      options:
+        - "P0 - Green skeleton"
+        - "P1 - Frozen wire"
+        - "P2 - Hello, meter"
+        - "P3 - The fake is real"
+        - "P4 - First bill"
+        - "P5 - Twelve panels"
+        - "P6 - Break it"
+        - "P7 - Prove it"
+        - "P8 - Ship it"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: stream
+    attributes:
+      label: Stream
+      description: Which part of the system does this touch?
+      options:
+        - contracts
+        - server-core
+        - server-edge
+        - client
+        - tests
+        - ci
+        - docs
+    validations:
+      required: true
+
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      description: S = ~half a day, M = 1-2 days, L = ~3 days. Sizes, not dates.
+      options:
+        - S
+        - M
+        - L
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Definition of done
+      description: The thing that must be demonstrably true. Lifted from the piece gate where possible.
+      placeholder: |
+        e.g. BillingServiceTests cover a single rate, an Economy 7 boundary split,
+        5% VAT on the net, the standing charge, and a zero-energy period.
+    validations:
+      required: true
+
+  - type: textarea
+    id: independent
+    attributes:
+      label: Why this can be done without waiting for anyone
+      description: >
+        Every task in this project has to pass this test. If it cannot, it is blocked,
+        and the unblocking move is to write the fake instead.
+      placeholder: |
+        e.g. The billing rules are arithmetic, so the tests can be written from the
+        formula in architecture.md 8.3-8.4 before the implementation exists.
+    validations:
+      required: true
+
+  - type: input
+    id: seam
+    attributes:
+      label: Seam touched, if any
+      description: One of - contracts, repository interfaces, IMeterConnection, test Support. Leave blank if none.
+      placeholder: contracts
+    validations:
+      required: false

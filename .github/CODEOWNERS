@@ -1,0 +1,49 @@
+# ============================================================================
+#  One folder, one writer. Reviews route automatically to the other three.
+#
+#  !! THE ROLE MAP BELOW IS A PROPOSAL, NOT A DECISION. !!
+#  Swap the four handles if you agree on a different split at your F0 meeting,
+#  then update the "Handles" table in docs/team-plan.md section 8 to match.
+#
+#    R1 - Contract and server core  -> @Loganxgreaves
+#    R2 - Server edge and ops       -> @Murrisk
+#    R3 - Client                    -> @Amin2408
+#    R4 - Test, delivery, docs      -> @Sommie6060
+# ============================================================================
+
+# --- R1: contract and server core -------------------------------------------
+/src/SmartMeter.Contracts/                    @Loganxgreaves
+/src/SmartMeter.Server/Domain/                @Loganxgreaves
+/src/SmartMeter.Server/Storage/               @Loganxgreaves
+/src/SmartMeter.Server/Configuration/         @Loganxgreaves
+/architecture.md                              @Loganxgreaves
+
+# --- R2: server edge and operations -----------------------------------------
+/src/SmartMeter.Server/Transport/             @Murrisk
+/src/SmartMeter.Server/Messaging/             @Murrisk
+/src/SmartMeter.Server/Security/              @Murrisk
+/src/SmartMeter.Server/Alerts/                @Murrisk
+/src/SmartMeter.Server/Program.cs             @Murrisk
+/src/SmartMeter.Server/ServerComposition.cs   @Murrisk
+/Dockerfile                                   @Murrisk
+/docker-compose.yml                           @Murrisk
+
+# --- R3: client --------------------------------------------------------------
+/src/SmartMeter.Client.Core/                  @Amin2408
+/src/SmartMeter.Client/                       @Amin2408
+
+# --- R4: test, delivery and specifications -----------------------------------
+/tests/*/Support/                             @Sommie6060
+/tests/SmartMeter.Integration.Tests/          @Sommie6060
+/.github/                                     @Sommie6060
+/scripts/                                     @Sommie6060
+/SmartMeter.sln                               @Sommie6060
+/Directory.Build.props                        @Sommie6060
+/Directory.Packages.props                     @Sommie6060
+/roadmap.md                                   @Sommie6060
+/README.md                                    @Sommie6060
+/docs/                                        @Sommie6060
+
+# Deliberately NOT owned by @Sommie6060:
+#   tests/*/**/*Tests.cs outside Support/ — each author writes the tests for
+#   their own classes. See docs/team-plan.md section 2.
