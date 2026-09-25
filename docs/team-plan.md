@@ -511,6 +511,13 @@ The 36 issues on the board are **unassigned on purpose**. There is no standing "
 rule. You claim work by assigning yourself to the issue, and the `role:` label tells you which of the four
 streams it belongs to.
 
+The board itself is at **<https://github.com/users/Loganxgreaves/projects/1>**, with **Piece**, **Role** and
+**Size** set on every item and a *Board by status* view for the weekly meeting. It is separate from the
+repository's Projects tab: GitHub only lets a user-owned project link to a repository that same user owns,
+and this repository belongs to `Sommie6060`, so the link above is the way in. If the group would rather it
+sit in the repository, `Sommie6060` can create the project under their own account and everything here
+carries over — the fields are derived from the issue labels, never hand-maintained.
+
 **A role is a stream, not a person.** R1–R4 classify work; they do not name anyone. The same person can
 hold items from two streams in the same piece, and a stream can change hands between pieces. What must not
 happen is a stream going unclaimed.

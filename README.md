@@ -10,11 +10,17 @@ Module **55-609995-AF — Designing and Developing Enterprise Systems** (70% wei
 
 | If you want to... | Read |
 |---|---|
+| **see what needs doing and take something** | **[the task board](https://github.com/users/Loganxgreaves/projects/1)** |
 | know what the assessment actually asks for | the brief on Blackboard |
 | know what *you* are building this week | [`docs/team-plan.md`](docs/team-plan.md) §5 — the nine piece-weeks |
 | know how four people avoid blocking each other | [`docs/team-plan.md`](docs/team-plan.md) §3 — the four seams |
 | log your own contribution and AI usage | [`docs/contributions/`](docs/contributions/) |
 | open a task | the [Task issue template](.github/ISSUE_TEMPLATE/task.yml) |
+
+The board is the working list. It has **36 issues**, four per week across nine weeks, with **Piece** (P0–P8,
+which decides order), **Role** (R1–R4, which decides which stream) and **Size** (S/M/L) fields set on every
+one. It is not linked to the repository's Projects tab — a user-owned project can only link to a repository
+owned by the same user, and this repository belongs to `Sommie6060` — so keep the link above.
 
 ## The four roles
 
