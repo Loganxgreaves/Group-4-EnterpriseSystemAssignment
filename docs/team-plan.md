@@ -511,12 +511,14 @@ The 36 issues on the board are **unassigned on purpose**. There is no standing "
 rule. You claim work by assigning yourself to the issue, and the `role:` label tells you which of the four
 streams it belongs to.
 
-The board itself is at **<https://github.com/users/Loganxgreaves/projects/1>**, with **Piece**, **Role** and
-**Size** set on every item and a *Board by status* view for the weekly meeting. It is separate from the
-repository's Projects tab: GitHub only lets a user-owned project link to a repository that same user owns,
-and this repository belongs to `Sommie6060`, so the link above is the way in. If the group would rather it
-sit in the repository, `Sommie6060` can create the project under their own account and everything here
-carries over — the fields are derived from the issue labels, never hand-maintained.
+The board itself is at **<https://github.com/Loganxgreaves/Group-4-EnterpriseSystemAssignment/projects>**,
+with **Piece**, **Role** and **Size** set on every item and a *Board by status* view for the weekly meeting.
+It is linked to this repository, so it also opens from the **Projects** tab at the top of the repository
+page, and every item on it is one of this repository's own issues.
+
+The board's fields are derived from the issue labels, never hand-maintained, so if the board ever has to be
+rebuilt — or moved to another owner — nothing here is lost: recreate the items from the issues and set the
+three fields from `piece:`, `role:` and `size:` again.
 
 **A role is a stream, not a person.** R1–R4 classify work; they do not name anyone. The same person can
 hold items from two streams in the same piece, and a stream can change hands between pieces. What must not
@@ -748,10 +750,14 @@ than at a meeting. Update it when the first piece's rows are taken, and keep `.g
 those two drifting apart is how a change ends up merged by the person who wrote it.
 
 **Four accounts, all of which must push.** `Loganxgreaves`, `Sommie6060`, `Amin2408` and `Murrisk` exist on
-GitHub, but as of the first meeting only `Loganxgreaves` (write) and `Sommie6060` (admin) are attached to
-this repository. `Sommie6060` must add the other two; `Loganxgreaves` does not have the permission. Until
-they are added they cannot be assigned issues, and the brief expects commits from all four members — an
+GitHub. This repository is owned by `Loganxgreaves`, so `Loganxgreaves` invites the other three with **write**
+access — anyone not added cannot be assigned issues, and the brief expects commits from all four members. An
 account that exists but never commits is not evidence of contribution.
+
+A GitHub Projects board belongs to one owner, and GitHub only lets a user-owned board link to a repository
+that same user owns. This repository and the board share the owner `Loganxgreaves`, which is why the board
+opens from the **Projects** tab here. Keep it that way: if the board is ever recreated, create it under
+`Loganxgreaves` again, not under another member's account, or it will detach from the repository.
 
 ---
 

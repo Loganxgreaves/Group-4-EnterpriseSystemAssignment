@@ -10,7 +10,7 @@ Module **55-609995-AF — Designing and Developing Enterprise Systems** (70% wei
 
 | If you want to... | Read |
 |---|---|
-| **see what needs doing and take something** | **[the task board](https://github.com/users/Loganxgreaves/projects/1)** |
+| **see what needs doing and take something** | **[the task board](https://github.com/Loganxgreaves/Group-4-EnterpriseSystemAssignment/projects)** (or the **Projects** tab above) |
 | **know how the pieces fit together** | **[`docs/how-it-fits-together.md`](docs/how-it-fits-together.md)** |
 | know what the assessment actually asks for | the brief on Blackboard |
 | know what *you* are building this week | [`docs/team-plan.md`](docs/team-plan.md) §5 — the nine piece-weeks |
@@ -20,8 +20,8 @@ Module **55-609995-AF — Designing and Developing Enterprise Systems** (70% wei
 
 The board is the working list. It has **36 issues**, four per week across nine weeks, with **Piece** (P0–P8,
 which decides order), **Role** (R1–R4, which decides which stream) and **Size** (S/M/L) fields set on every
-one. It is not linked to the repository's Projects tab — a user-owned project can only link to a repository
-owned by the same user, and this repository belongs to `Sommie6060` — so keep the link above.
+one. The board is linked to this repository, so it also opens from the **Projects** tab above — and every
+issue on it is one of the 36 in this repository's Issues tab.
 
 Every issue opens with a **Where this fits** paragraph that locates it in the flow, and then says what it is,
 why it matters, what to do step by step, how you know you are done, and what to do when you are stuck. If the
