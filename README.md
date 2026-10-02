@@ -15,6 +15,7 @@ Module **55-609995-AF — Designing and Developing Enterprise Systems** (70% wei
 | know what the assessment actually asks for | the brief on Blackboard |
 | know what *you* are building this week | [`docs/team-plan.md`](docs/team-plan.md) §5 — the nine piece-weeks |
 | know how four people avoid blocking each other | [`docs/team-plan.md`](docs/team-plan.md) §3 — the four seams |
+| know **which folder a file goes in** | [`src/README.md`](src/README.md) · [`tests/README.md`](tests/README.md) |
 | log your own contribution and AI usage | [`docs/contributions/`](docs/contributions/) |
 | open a task | the [Task issue template](.github/ISSUE_TEMPLATE/task.yml) |
 
