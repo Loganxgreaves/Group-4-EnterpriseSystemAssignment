@@ -522,6 +522,12 @@ carries over — the fields are derived from the issue labels, never hand-mainta
 hold items from two streams in the same piece, and a stream can change hands between pieces. What must not
 happen is a stream going unclaimed.
 
+**Read the issue, not this plan, before starting.** Each of the 36 issues carries its own brief: where the
+task sits in the journey of one reading, what it is, why it earns the marks it earns, numbered steps, a
+definition of done, and what to try when stuck. Where a step assumes something you have not met — a seam, a
+composition root, a test double — [`how-it-fits-together.md`](how-it-fits-together.md) explains it. This
+plan is the design record; the issues are the work.
+
 **One rule makes self-service safe.** Nothing downstream can be built until the thing upstream is frozen.
 So the keystone is the P1 contract issue: if it is not claimed in week one, everybody else stalls at P2 with
 nothing to code against. Claim it first, or agree explicitly that it slips — but do not let it quietly

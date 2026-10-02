@@ -11,6 +11,7 @@ Module **55-609995-AF — Designing and Developing Enterprise Systems** (70% wei
 | If you want to... | Read |
 |---|---|
 | **see what needs doing and take something** | **[the task board](https://github.com/users/Loganxgreaves/projects/1)** |
+| **know how the pieces fit together** | **[`docs/how-it-fits-together.md`](docs/how-it-fits-together.md)** |
 | know what the assessment actually asks for | the brief on Blackboard |
 | know what *you* are building this week | [`docs/team-plan.md`](docs/team-plan.md) §5 — the nine piece-weeks |
 | know how four people avoid blocking each other | [`docs/team-plan.md`](docs/team-plan.md) §3 — the four seams |
@@ -21,6 +22,12 @@ The board is the working list. It has **36 issues**, four per week across nine w
 which decides order), **Role** (R1–R4, which decides which stream) and **Size** (S/M/L) fields set on every
 one. It is not linked to the repository's Projects tab — a user-owned project can only link to a repository
 owned by the same user, and this repository belongs to `Sommie6060` — so keep the link above.
+
+Every issue opens with a **Where this fits** paragraph that locates it in the flow, and then says what it is,
+why it matters, what to do step by step, how you know you are done, and what to do when you are stuck. If the
+opening paragraph assumes something you have not met — a seam, a composition root, a test double — read
+[`docs/how-it-fits-together.md`](docs/how-it-fits-together.md) first. It is ten minutes and it explains the
+machinery every task depends on.
 
 ## The four roles
 
