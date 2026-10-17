@@ -1,27 +1,57 @@
 namespace SmartMeter.Client.Core.Runtime;
-// Controls machine connection state changes
+
 public class ConnectionStateMachine
 {
     public ConnectionState State { get; private set; }
-    // constructor initializes the  machine state, client starts in disconnected state
+
     public ConnectionStateMachine()
     {
         State = ConnectionState.Disconnected;
     }
+
     public void StartConnecting()
     {
-        State = ConnectionState.Connecting;
+        TransitionTo(ConnectionState.Connecting);
     }
+
     public void ConnectionSucceeded()
     {
-        State = ConnectionState.Connected;
+        TransitionTo(ConnectionState.Connected);
     }
+
     public void ConnectionFailed()
     {
-        State = ConnectionState.WaitingToRetry;
+        TransitionTo(ConnectionState.WaitingToRetry);
     }
+
     public void ConnectionDegraded()
     {
-        State = ConnectionState.Degraded;
+        TransitionTo(ConnectionState.Degraded);
+    }
+
+    public void ConnectionDisconnected()
+    {
+        TransitionTo(ConnectionState.Disconnected);
+    }
+
+    private void TransitionTo(ConnectionState nextState)
+    {
+        bool isAllowed = (State, nextState) switch
+        {
+            (ConnectionState.Disconnected, ConnectionState.Connecting) => true,
+            (ConnectionState.Connecting, ConnectionState.Connected or ConnectionState.WaitingToRetry or ConnectionState.Disconnected) => true,
+            (ConnectionState.Connected, ConnectionState.Degraded or ConnectionState.Disconnected) => true,
+            (ConnectionState.WaitingToRetry, ConnectionState.Connecting or ConnectionState.Disconnected) => true,
+            (ConnectionState.Degraded, ConnectionState.WaitingToRetry or ConnectionState.Disconnected) => true,
+            _ => false
+        };
+
+        if (!isAllowed)
+        {
+            throw new InvalidOperationException(
+                $"Cannot change connection state from {State} to {nextState}.");
+        }
+
+        State = nextState;
     }
 }

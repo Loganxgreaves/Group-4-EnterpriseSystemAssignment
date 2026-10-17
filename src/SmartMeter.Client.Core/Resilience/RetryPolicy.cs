@@ -1,13 +1,20 @@
-namespace SmartMeter.Client.Core.Runtime;
-// Decides how long to wait before retrying a failed operation
+namespace SmartMeter.Client.Core.Resilience;
+
 public class RetryPolicy
 {
-    // random value used for "small random wobble" - jitter
-    private readonly Random _random = new();
+    private const int MaximumAttemptNumber = 39;
+    private readonly Random _random;
 
-    //returns the delay for a retry attempt
+    public RetryPolicy(Random? random = null)
+    {
+        _random = random ?? new Random();
+    }
+
     public TimeSpan GetDelay(int attemptNumber)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(attemptNumber);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(attemptNumber, MaximumAttemptNumber);
+
         var baseDelay = Math.Pow(2, attemptNumber);
         var jitter = _random.NextDouble();
         return TimeSpan.FromSeconds(baseDelay + jitter);
