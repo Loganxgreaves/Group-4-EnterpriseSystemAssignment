@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SmartMeter.Client")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+537c78cca5976d4522cc20a12643287409d4b83b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1d22fa91d9e95349a363a9d466c7f2dd9fde8a12")]
 [assembly: System.Reflection.AssemblyProductAttribute("SmartMeter.Client")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SmartMeter.Client")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
