@@ -1,68 +1,64 @@
-# Prerequisites
-*.d
+# .NET / Visual Studio / Rider / VS Code ignore file — issue #4 (P0, R4).
+# Replaces the old C/C++ template, which did not ignore bin/ and obj/.
 
-# Object files
-*.o
-*.ko
-*.obj
-*.elf
-
-# Linker output
-*.ilk
-*.map
-*.exp
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Libraries
-*.lib
-*.a
-*.la
-*.lo
-
-# Shared objects (inc. Windows DLLs)
-*.dll
-*.so
-*.so.*
-*.dylib
-
-# Executables
-*.exe
-*.out
-*.app
-*.i*86
-*.x86_64
-*.hex
-
-# Debug files
-*.dSYM/
-*.su
-*.idb
-*.pdb
-
-# Kernel Module Compile Results
-*.mod*
-*.cmd
-.tmp_versions/
-modules.order
-Module.symvers
-Mkfile.old
-dkms.conf
-
-# debug information files
-*.dwo
-
-# .NET build output
+## Build output
 [Bb]in/
 [Oo]bj/
 [Dd]ebug/
 [Rr]elease/
-*.user
-*.suo
-*.userprefs
+x64/
+x86/
+[Aa][Rr][Mm]64/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+publish/
+*.nupkg
+*.snupkg
+
+## Test results and coverage
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+coverage*.json
+coverage*.xml
+coverage*.info
+*.coverage
+*.coveragexml
+CoverageReport/
+
+## NuGet
+*.nuget.props
+*.nuget.targets
+project.assets.json
+project.nuget.cache
+.nuget/
+packages/
+!**/[Pp]ackages/build/
+
+## IDEs
 .vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
 .idea/
-bin/
-obj/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.DotSettings.user
+
+## OS junk
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+## Secrets — never commit these
+*.pfx
+*.key
+.env
+appsettings.*.local.json

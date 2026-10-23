@@ -1,0 +1,66 @@
+# CI pipeline — issue #4 (P0, R4).
+# On every push and pull request: restore -> build (warnings are errors) -> test -> coverage artefact.
+# Runs on Ubuntu AND Windows, because at least one of the team is on Windows (team-plan §5, P0).
+# The job names below are what branch protection must require:
+#   "build and test (ubuntu-latest)" and "build and test (windows-latest)".
+
+name: CI
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build-and-test:
+    name: build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore SmartMeter.sln
+
+      - name: Build (warnings as errors)
+        run: dotnet build SmartMeter.sln --no-restore --configuration Release -warnaserror
+
+      - name: Test with coverage
+        run: >
+          dotnet test SmartMeter.sln --no-build --configuration Release
+          --collect:"XPlat Code Coverage"
+          --results-directory TestResults
+          --logger "trx;LogFilePrefix=results"
+
+      - name: Upload test results and coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults/
+          if-no-files-found: warn
+          retention-days: 14
