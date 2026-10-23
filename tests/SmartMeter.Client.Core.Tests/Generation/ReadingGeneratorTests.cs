@@ -96,21 +96,29 @@ public class ReadingGeneratorTests
         public int ConnectCount { get; private set; }
         public int DisconnectCount { get; private set; }
 
-        public Task ConnectAsync()
+        public event Action<SmartMeter.Contracts.Messages.BillPayload>? BillReceived
+        {
+            add { }
+            remove { }
+        }
+
+        public Task ConnectAsync(CancellationToken cancellationToken = default)
         {
             IsConnected = true;
             ConnectCount++;
             return Task.CompletedTask;
         }
 
-        public Task DisconnectAsync()
+        public Task DisconnectAsync(CancellationToken cancellationToken = default)
         {
             IsConnected = false;
             DisconnectCount++;
             return Task.CompletedTask;
         }
 
-        public Task SendReadingAsync(MeterReadingDraft reading)
+        public Task SendReadingAsync(
+            MeterReadingDraft reading,
+            CancellationToken cancellationToken = default)
         {
             _readingReceived.TrySetResult(reading);
             return Task.CompletedTask;

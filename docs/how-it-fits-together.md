@@ -97,11 +97,14 @@ work, do not wait. Ask what the *boundary* is, write your side of it, and let th
 ### An interface is a promise, not an implementation
 
 ```csharp
-// This says: "anything claiming to be a meter connection must be able to
-//  produce a reading." It says NOTHING about how. There is no code here.
+// The runner can connect, send readings, and receive bills without knowing
+// whether this is the real MQTT transport or a predictable test/demo fake.
 public interface IMeterConnection
 {
-    Task<MeterReadingDraft> NextReading(CancellationToken cancel);
+    event Action<BillPayload>? BillReceived;
+    Task ConnectAsync(CancellationToken cancellationToken = default);
+    Task DisconnectAsync(CancellationToken cancellationToken = default);
+    Task SendReadingAsync(MeterReadingDraft reading, CancellationToken cancellationToken = default);
 }
 ```
 
@@ -114,8 +117,8 @@ public class FakeMeterConnection : IMeterConnection { ... }
 ```
 
 The client's main loop is written against `IMeterConnection`. It cannot tell which one it is holding, and
-that is the point: it means the client can be tested with no network, and a real meter can be swapped in
-later without editing a single line of the loop.
+that is the point: it means the client can be tested with no network, and a real MQTT connection can be
+swapped for a predictable fake without editing the loop.
 
 If that felt like an obvious restatement rather than a revelation, you already understand it. If it felt
 like a trick, look again at the two classes - neither of them references the other, and the loop
