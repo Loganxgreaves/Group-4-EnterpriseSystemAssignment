@@ -1,0 +1,153 @@
+# Architecture
+
+## 1. Purpose
+
+The system accepts readings from simulated meters and sends each meter its latest bill. This document records the shared wire contract and the decisions that determine the project boundaries.
+
+## 2. Scope
+
+The current contract defines meter readings, bill requests and responses, errors, and grid alerts. Billing rules, persistence behavior, and deployment details are specified as their implementations land.
+
+## 3. Constraints
+
+The agreed stack is C# on .NET 10, MQTT 5 through MQTTnet, JSON through `System.Text.Json`, a cross-platform Avalonia desktop client, and in-memory repositories. The broker is embedded in `SmartMeter.Server` and uses plain TCP port 5061 by default.
+
+## 4. Component view
+
+```text
+SmartMeter.Client (Avalonia UI)
+          |
+          v
+SmartMeter.Client.Core (generation, connection, state)
+          |                         SmartMeter.Server (broker, routing, billing, storage)
+          +------------+------------+
+                       v
+             SmartMeter.Contracts (topics, payloads, JSON, errors)
+```
+
+### 4.1 Assembly dependencies
+
+`SmartMeter.Contracts` has no project or package references. The server and client core reference it; it cannot call into either. The UI references client core. This direction lets each side compile against the same message definitions without depending on the other's implementation.
+
+`Configuration/PathResolver.cs` is a dependency-free file locator for configuration assets. It checks the working directory and application base directory for a relative path, or accepts an existing absolute path.
+
+## 5. Class diagrams
+
+To be completed with the domain model.
+
+## 6. Sequence diagrams
+
+To be completed with the server routing and billing flow.
+
+## 7. State diagrams
+
+To be completed with the connection state model.
+
+## 8. Domain and billing rules
+
+### 8.1 Reference data types
+
+`ReadingSubmit` contains a sequence number, cumulative energy register in kWh, instantaneous watts, and reading time. It identifies the meter through its topic. `BillPayload` identifies the meter and tariff and carries the register interval, totals, VAT, currency, time period, and band breakdown. Each `BillBandPayload` names a band and its window, price, consumption, and energy charge. These are wire values, not the server's domain entities.
+
+### 8.2 Validation
+
+The topic builder accepts only `MTR-` followed by four ASCII digits. The parser also rejects unknown topic suffixes and extra path segments. JSON deserialization checks syntax, field types, and presence of `required` properties. Business rules such as monotonic register values belong to server validation.
+
+### 8.3 Tariff calculation
+
+To be completed with the billing implementation.
+
+### 8.4 Billing calculation
+
+To be completed with the billing implementation.
+
+## 9. Storage
+
+The agreed repository implementation is in memory. Its interface will keep message routing separate from storage.
+
+## 10. Protocol and contracts
+
+MQTT 5 carries UTF-8 JSON payloads. `MeterJson` uses `JsonSerializerDefaults.Web`: property names are camel case, property-name reads are case insensitive, numbers are written as JSON numbers, and `AlertSeverity` is a number (`Advisory = 0`, `Warning = 1`, `Critical = 2`). Dates use `DateTimeOffset` JSON strings. Every payload property shown below is required; `BillGet` is an empty object (`{}`). `TryDeserialize` returns `false` for blank, null, malformed, or type-invalid input. It does not apply domain validation.
+
+| Topic | Sender → receiver | Payload | Use |
+|---|---|---|---|
+| `meters/{id}/reading` | meter → server | `ReadingSubmit` | Submit one reading. |
+| `meters/{id}/bill/get` | meter → server | `BillGet` | Ask for the latest bill. |
+| `meters/{id}/bill` | server → meter | `BillPayload` | Push the latest bill. |
+| `meters/{id}/error` | server → meter | `ErrorPayload` | Report a protocol or processing failure. |
+| `meters/{id}/status` | meter/server status channel | No status DTO defined yet | Reserved topic; no status payload contract is frozen. |
+| `grid/alerts` | server → all meters | `GridAlertPayload` | Broadcast an alert. |
+
+`{id}` is exactly `MTR-` plus four ASCII digits. `MeterTopics` builds the five meter topics and parses only those five. `grid/alerts` is a fixed constant and is not parsed as a meter topic. Topics are case sensitive. The client currently publishes readings and bill requests at QoS 1 and subscribes to bills at QoS 1. A bill is pushed when produced; the planned broker retains the latest bill so a reconnecting meter can retrieve it. Retention is a server behavior, not a property of a payload DTO.
+
+| Message | Required JSON properties (types) |
+|---|---|
+| `ReadingSubmit` | `sequence` (64-bit integer), `registerKwh` (decimal), `instantaneousWatts` (decimal), `readAtUtc` (date-time with offset) |
+| `BillGet` | none |
+| `BillBandPayload` | `displayName` (string), `window` (string), `pricePencePerKwh` (decimal), `periodKwh` (decimal), `energyPence` (decimal) |
+| `BillPayload` | `meterId` (string), `tariffPlanId` (string), `openingRegisterKwh` (decimal), `closingRegisterKwh` (decimal), `periodKwh` (decimal), `effectivePencePerKwh` (decimal), `energyPence` (decimal), `standingChargePence` (decimal), `netAmountPence` (decimal), `vatRate` (decimal), `vatPence` (decimal), `amountDue` (decimal), `currency` (string), `bands` (array of `BillBandPayload`), `periodStartUtc` (date-time with offset), `generatedAtUtc` (date-time with offset) |
+| `ErrorPayload` | `code` (string), `message` (string) |
+| `GridAlertPayload` | `alertId` (string), `severity` (numeric `AlertSeverity`), `message` (string), `raisedAtUtc` (date-time with offset) |
+
+The `ErrorPayload.code` values in `ErrorCodes` are `AUTH_FAILED`, `NOT_AUTHORISED`, `MALFORMED_MESSAGE`, `UNKNOWN_TOPIC`, `STALE_REGISTER`, `INTERNAL`, and `SERVER_SHUTDOWN`. They are strings; no numeric error-code scheme exists in the current contract.
+
+The meter sends a `ReadingSubmit` after connecting. The server routes and validates it, stores accepted readings, calculates a bill, and publishes `BillPayload` to that meter's bill topic. On connection the client also sends `BillGet`; the server may answer with the latest bill. Errors use the error topic; grid alerts use the shared alert topic. Server handlers for these paths are separate work, so this section defines their wire agreement rather than claiming they are all implemented.
+
+### ADR-004 — JSON for message serialization
+
+**Decision.** Use `System.Text.Json` with one shared `MeterJson` profile. It ships with .NET, handles these small typed payloads directly, and produces readable wire messages. XML was rejected because its tags make these short MQTT payloads longer and more cumbersome to inspect. YAML was rejected because it adds a serializer dependency and whitespace-sensitive syntax. XML would be preferable if an external integration required an XML schema; that is not a current requirement.
+
+**Evidence and limit.** R4's contract test commit `e5cdfe8` exercises the agreed JSON shapes. No XML or YAML benchmark result is recorded in the repository.
+
+## 11. Concurrency model
+
+To be completed with the server implementation.
+
+## 12. Pattern catalogue
+
+To be completed as the domain and transport boundaries are implemented.
+
+## 13. Deployment
+
+To be completed with the server and client startup paths.
+
+## 14. Testing
+
+Contract tests cover topic construction and parsing, malformed IDs, and DTO JSON round trips. Server and client tests exercise their own behavior behind the shared contract.
+
+## 15. Traceability matrix
+
+To be completed against the final requirements.
+
+## 16. Technology decisions
+
+### ADR-001 — MQTT transport
+
+**Decision.** Use MQTT 5 through MQTTnet, with a broker embedded in the server on plain TCP port 5061 by default. Topics address individual meters, while `grid/alerts` fans out to all subscribers; retained bills support reconnection. SignalR and gRPC were rejected because they bring an HTTP server into a desktop meter simulation that does not need one. Raw TCP was rejected because the team would have to implement subscriptions, connection handling, and message framing itself. SignalR would be a better fit if browser clients became the main requirement.
+
+**Evidence and limit.** Commit `da96ca2` contains a publish/subscribe broker echo spike. It demonstrates the MQTT path, but the repository has no recorded comparative measurements for SignalR, gRPC, or raw TCP.
+
+### ADR-002 — Avalonia desktop UI
+
+**Decision.** Use Avalonia for a desktop client that can run on the team's Windows and macOS machines and display multiple meter panels. WPF was rejected because it is Windows-only; a console app was rejected because concurrent bills and alerts need a readable visual display. WPF would be reasonable for a Windows-only deployment.
+
+**Evidence and limit.** The existing client project demonstrates an Avalonia window. The repository does not contain the planned side-by-side macOS and Windows screenshots of all three options.
+
+### ADR-003 — In-memory repositories
+
+**Decision.** Keep readings and bills in memory behind repository interfaces. This matches the current simulation and gives tests fresh, isolated storage without setup. SQLite and LiteDB were rejected because persistence and database setup add complexity without serving the current demo's requirements. A durable deployment would require revisiting this decision.
+
+**Evidence and limit.** The repository interface and two-implementation spike described in the plan are not yet present; no performance comparison is claimed.
+
+ADR-004 is recorded in §10 alongside the wire format it governs. These rationales are consistent with R4's technology verdict in commit `e5cdfe8`. The repository does not contain a record of a four-person vote.
+
+## 17. Architecture decision records
+
+| ADR | Decision | Status | Record |
+|---|---|---|---|
+| ADR-001 | MQTT 5 via MQTTnet over SignalR, gRPC, and raw TCP | Agreed stack | §16 |
+| ADR-002 | Avalonia over WPF and console | Agreed stack | §16 |
+| ADR-003 | In-memory repositories over SQLite and LiteDB | Agreed stack | §16 |
+| ADR-004 | `System.Text.Json` over XML and YAML | Agreed stack | §10 |
+
+After the contract freeze is announced, any wire change requires a seam-change issue, a short record here, the code change, and an extended conformance test in the same PR, reviewed by two people other than the author. No Friday announcement is recorded here until meeting notes confirm it.

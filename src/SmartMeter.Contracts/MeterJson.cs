@@ -4,31 +4,26 @@ namespace SmartMeter.Contracts;
 
 public static class MeterJson
 {
-   private static readonly JsonSerializerOptions _jsonSerializerOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
-   //Serialize
-   public static string Serialize<T>(T value)
-   {
-      return JsonSerializer.Serialize(value, _jsonSerializerOptions);
-   }
-   
-   //TryDeserialize
-   public static bool TryDeserialize<T>(string? json, out T? value)
-   {
-      value = default(T);
-      try
-      {
-         if (string.IsNullOrWhiteSpace(json))
-         {
+    public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
+
+    public static bool TryDeserialize<T>(string? json, out T? value)
+    {
+        value = default;
+        if (string.IsNullOrWhiteSpace(json))
+        {
             return false;
-         }
-         value = JsonSerializer.Deserialize<T?>(json, _jsonSerializerOptions);
-         return value is not null;
-      }
-      catch(JsonException)
-      {
-         return false;
-      }
+        }
 
-   }
+        try
+        {
+            value = JsonSerializer.Deserialize<T>(json, Options);
+            return value is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 }
