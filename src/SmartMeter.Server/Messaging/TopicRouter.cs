@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using SmartMeter.Contracts;
+using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Server.Messaging;
 
@@ -129,7 +130,10 @@ public sealed class TopicRouter
             return;
         }
 
-        await _publisher.PublishErrorAsync(meterId, code, message, cancellationToken);
+        await _publisher.PublishErrorAsync(
+            meterId,
+            new ErrorPayload { Code = code, Message = message },
+            cancellationToken);
     }
 
     private static bool IsValidMeterId(string meterId)

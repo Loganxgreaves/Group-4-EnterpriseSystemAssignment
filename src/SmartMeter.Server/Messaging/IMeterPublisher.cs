@@ -13,15 +13,4 @@ public interface IMeterPublisher
     Task PublishErrorAsync(string meterId, ErrorPayload error, CancellationToken cancellationToken = default);
 
     Task PublishGridAlertAsync(GridAlertPayload alert, CancellationToken cancellationToken = default);
-
-    /// <summary>Convenience overload </summary>
-    Task PublishErrorAsync(
-        string meterId,
-        string code,
-        string message,
-        CancellationToken cancellationToken = default) =>
-        PublishErrorAsync(
-            meterId,
-            new ErrorPayload { Code = code, Message = message },
-            cancellationToken);
 }
