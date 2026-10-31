@@ -32,15 +32,15 @@ machinery every task depends on.
 
 ## The four roles
 
-A role is a **stream of work, not a person**. All 36 issues on the board start unassigned; you claim one by
-assigning yourself. See §5 of the team plan, "How work is claimed".
+A role is a **stream of work, not a person**. Every issue on the board is assigned; `Piece` decides the order,
+so take your next assigned row in sequence. See §5 of the team plan, "How work is claimed".
 
 | Role | Scope | Who holds it |
 |---|---|---|
-| R1 | Contract and server core | *unclaimed* |
-| R2 | Server edge and operations | *unclaimed* |
-| R3 | Client | *unclaimed* |
-| R4 | Test, delivery and specifications | *unclaimed* |
+| R1 | Contract and server core | Murrisk |
+| R2 | Server edge and operations | Loganxgreaves |
+| R3 | Client | Sommie6060 |
+| R4 | Test, delivery and specifications | Amin2408 |
 
 ## Rules that are not optional
 
