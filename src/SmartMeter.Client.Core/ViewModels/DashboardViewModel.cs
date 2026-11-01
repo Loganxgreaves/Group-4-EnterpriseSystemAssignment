@@ -1,0 +1,59 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using SmartMeter.Contracts.Messages;
+
+namespace SmartMeter.Client.Core.ViewModels;
+
+public partial class DashboardViewModel : ObservableObject
+{
+    [ObservableProperty]
+    private ObservableCollection<MeterPanelViewModel> _meters = [];
+
+    [ObservableProperty]
+    private ObservableCollection<GridAlertEntry> _alerts = [];
+
+    public DashboardViewModel()
+    {
+        Meters = [];
+        Alerts = [];
+    }
+
+    public MeterPanelViewModel AddMeter(string meterId)
+    {
+        var meter = new MeterPanelViewModel(meterId);
+        Meters.Add(meter);
+        return meter;
+    }
+
+    public MeterPanelViewModel GetOrAddMeter(string meterId)
+    {
+        var existing = Meters.FirstOrDefault(m => string.Equals(m.MeterId, meterId, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        return AddMeter(meterId);
+    }
+
+    public void ApplyBill(BillPayload bill)
+    {
+        ArgumentNullException.ThrowIfNull(bill);
+
+        var panel = GetOrAddMeter(bill.MeterId);
+        panel.ApplyBill(bill);
+        panel.Status = "Connected";
+    }
+
+    public void MarkMeterStale(string meterId)
+    {
+        var panel = GetOrAddMeter(meterId);
+        panel.MarkStale();
+    }
+
+    public void AddAlert(GridAlertPayload payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        Alerts.Add(GridAlertEntry.FromPayload(payload));
+    }
+}
