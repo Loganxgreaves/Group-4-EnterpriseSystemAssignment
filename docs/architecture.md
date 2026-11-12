@@ -33,7 +33,78 @@ SmartMeter.Client.Core (generation, connection, state)
 
 ## 5. Class diagrams
 
-To be completed with the domain model.
+The server stores domain data through three repository promises in `Storage/Repositories.cs`.
+`InMemoryRepositories` implements all three over one shared, synchronised store. Handlers can
+receive only the interfaces, so a later database implementation can replace the store without
+changing their calls.
+
+```mermaid
+classDiagram
+    class IMeterRepository {
+        <<interface>>
+        GetByIdAsync(meterId) Meter?
+        SaveAsync(meter)
+    }
+    class IMeterReadingRepository {
+        <<interface>>
+        SaveAsync(reading)
+        GetLatestAsync(meterId) MeterReading?
+        GetByMeterAsync(meterId) IReadOnlyList~MeterReading~
+    }
+    class IReadingOutcomeRepository {
+        <<interface>>
+        SaveAsync(outcome)
+        GetLatestOutcomeAsync(meterId) ReadingOutcome?
+        GetLatestBillAsync(meterId) Bill?
+    }
+    class InMemoryRepositories
+    class Meter {
+        MeterId
+        TariffPlanId
+    }
+    class MeterReading {
+        MeterId
+        Sequence
+        RegisterKwh
+        InstantaneousWatts
+        ReadAtUtc
+    }
+    class ReadingOutcome {
+        MeterId
+        Sequence
+        Accepted
+        ErrorCode
+        Bill
+    }
+    class Bill {
+        MeterId
+        TariffPlanId
+        AmountDue
+        Bands
+        GeneratedAtUtc
+    }
+    class BillBand
+    InMemoryRepositories ..|> IMeterRepository
+    InMemoryRepositories ..|> IMeterReadingRepository
+    InMemoryRepositories ..|> IReadingOutcomeRepository
+    IMeterRepository --> Meter
+    IMeterReadingRepository --> MeterReading
+    IReadingOutcomeRepository --> ReadingOutcome
+    IReadingOutcomeRepository --> Bill
+    ReadingOutcome --> Bill : produced bill, if accepted
+    Bill *-- BillBand : pricing breakdown
+```
+
+The methods return domain objects or read-only lists, never a dictionary, collection cursor,
+or database type. A missing meter, reading, outcome, or bill returns `null`. Readings are stored
+in insertion order with a unique `(meterId, sequence)` pair. A rejected outcome can be the latest
+result while `GetLatestBillAsync` still returns the last successful bill. The in-memory store
+copies bill band lists at its boundary so caller mutation cannot alter a saved result.
+
+**Seam 2 freeze candidate (F2).** The interface is ready for review. The Friday meeting must
+announce the freeze; after that, a change requires a seam-change issue and one PR containing
+the interface, its call sites, and the in-memory implementation. No meeting announcement is
+claimed by this document.
 
 ## 6. Sequence diagrams
 
@@ -63,7 +134,10 @@ To be completed with the billing implementation.
 
 ## 9. Storage
 
-The agreed repository implementation is in memory. Its interface will keep message routing separate from storage.
+The repository promises and in-memory implementation are shown in §5. Server handlers can
+look up meters, save readings, and retrieve the most recent processing result or bill without
+depending on the store's dictionary representation. Persistence across server restarts is not
+part of the in-memory implementation.
 
 ## 10. Protocol and contracts
 
