@@ -1,0 +1,1379 @@
+[1mdiff --git a/src/README.md b/src/README.md[m
+[1mindex 3a3d307..aecf8b9 100644[m
+[1m--- a/src/README.md[m
+[1m+++ b/src/README.md[m
+[36m@@ -33,16 +33,16 @@[m [mmap.[m
+ | `Server/Alerts/` | the grid monitor that spots a cluster of meters going dark | #26 |[m
+ | `Server/` (root) | `Program.cs` and `ServerComposition.cs` — the composition root | #10 |[m
+ | `Client.Core/Transport/` | the MQTT connection the simulated meter uses | #11 |[m
+[31m-| `Client.Core/Generation/` | the meter runner and the reading generator | #15 |[m
+[32m+[m[32m| `Client.Core/Generation/` | The reading draft and simulated reading generator | #15 |[m
+ | `Client.Core/Resilience/` | `RetryPolicy`, the connection state machine | #7 |[m
+[31m-| `Client.Core/Runtime/` | the host that starts and stops the meters | #23 |[m
+[31m-| `Client.Core/ViewModels/` | the dashboard and bill view models | #19 |[m
+[32m+[m[32m| `Client.Core/Runtime/` | `MeterRunner`, its factory and interface, and the connection lifecycle | #15, #23 |[m
+[32m+[m[32m| `Client.Core/ViewModels/` | The meter panel, dashboard and alert-feed models | #19 |[m
+ | `Client.Core/Configuration/` | where the client reads its broker address from | #19 |[m
+ | `Client.Core/Threading/` | the abstraction that lets view models be tested with no UI thread | #23 |[m
+[31m-| `Client/Composition/` | the composition root for the app | #23 |[m
+[31m-| `Client/Startup/` | the boot sequence | #23 |[m
+[32m+[m[32m| `Client/Composition/` | `ClientHost` — creates one MQTT connection and runner per meter | #23 |[m
+[32m+[m[32m| `Client/Startup/` | the boot sequence and `--meters` / broker command-line options | #23 |[m
+ | `Client/Threading/` | the Avalonia implementation of `Client.Core/Threading/` | #23 |[m
+[31m-| `Client/Views/` | `MainWindow`, the dashboard and bill panels | #19, #23 |[m
+[32m+[m[32m| `Client/Views/` | `MainWindow` and the reusable meter bill panel | #19, #23 |[m
+ [m
+ ## The one rule[m
+ [m
+[36m@@ -65,3 +65,8 @@[m [mfinished in order.[m
+ The compiler enforces this for free — if the server project is not in the client's reference list, the[m
+ client physically cannot call it. That is why the folder layout *is* the architecture, and why it is worth[m
+ getting right in week one.[m
+[32m+[m
+[32m+[m[32mRun the client with `dotnet run --project src/SmartMeter.Client -- --meters 12`. Broker defaults are in[m
+[32m+[m[32m`src/SmartMeter.Client/appsettings.json`; `--broker-host`, `--broker-port` and `--api-key` override them.[m
+[32m+[m[32mFor distinct meter credentials, set `SMARTMETER_API_KEY_MTR_0001` through[m
+[32m+[m[32m`SMARTMETER_API_KEY_MTR_0012`; a per-meter environment value takes precedence over `--api-key`.[m
+[1mdiff --git a/src/SmartMeter.Client.Core/Configuration/CommandLineOptions.cs b/src/SmartMeter.Client.Core/Configuration/CommandLineOptions.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..237efbf[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client.Core/Configuration/CommandLineOptions.cs[m
+[36m@@ -0,0 +1,85 @@[m
+[32m+[m[32mnamespace SmartMeter.Client.Core.Configuration;[m
+[32m+[m
+[32m+[m[32mpublic sealed record CommandLineOptions[m
+[32m+[m[32m{[m
+[32m+[m[32m    public int MeterCount { get; init; } = 1;[m
+[32m+[m[32m    public string BrokerHost { get; init; } = "localhost";[m
+[32m+[m[32m    public int BrokerPort { get; init; } = 5061;[m
+[32m+[m[32m    public string ApiKey { get; init; } = string.Empty;[m
+[32m+[m
+[32m+[m[32m    public string GetApiKeyForMeter(string meterId)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        ArgumentException.ThrowIfNullOrWhiteSpace(meterId);[m
+[32m+[m[32m        var environmentVariable = $"SMARTMETER_API_KEY_{meterId.Replace('-', '_')}";[m
+[32m+[m[32m        return Environment.GetEnvironmentVariable(environmentVariable) ?? ApiKey;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    public static CommandLineOptions Parse([m
+[32m+[m[32m        IReadOnlyList<string> args,[m
+[32m+[m[32m        CommandLineOptions? defaults = null)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(args);[m
+[32m+[m
+[32m+[m[32m        var options = defaults ?? new CommandLineOptions();[m
+[32m+[m[32m        for (var index = 0; index < args.Count; index++)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            var value = args[index];[m
+[32m+[m[32m            switch (value)[m
+[32m+[m[32m            {[m
+[32m+[m[32m                case "--meters":[m
+[32m+[m[32m                    options = options with { MeterCount = ParseInteger(args, ref index, value) };[m
+[32m+[m[32m                    break;[m
+[32m+[m[32m                case "--broker-host":[m
+[32m+[m[32m                    options = options with { BrokerHost = ParseValue(args, ref index, value) };[m
+[32m+[m[32m                    break;[m
+[32m+[m[32m                case "--broker-port":[m
+[32m+[m[32m                    options = options with { BrokerPort = ParseInteger(args, ref index, value) };[m
+[32m+[m[32m                    break;[m
+[32m+[m[32m                case "--api-key":[m
+[32m+[m[32m                    options = options with { ApiKey = ParseValue(args, ref index, value) };[m
+[32m+[m[32m                    break;[m
+[32m+[m[32m                default:[m
+[32m+[m[32m                    throw new ArgumentException($"Unknown command-line option '{value}'.", nameof(args));[m
+[32m+[m[32m            }[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        if (options.MeterCount is < 1 or > 12)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            throw new ArgumentOutOfRangeException(nameof(args), "--meters must be between 1 and 12.");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        if (string.IsNullOrWhiteSpace(options.BrokerHost))[m
+[32m+[m[32m        {[m
+[32m+[m[32m            throw new ArgumentException("--broker-host cannot be empty.", nameof(args));[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        if (options.BrokerPort is < 1 or > 65535)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            throw new ArgumentOutOfRangeException(nameof(args), "--broker-port must be between 1 and 65535.");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        return options;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private static string ParseValue(IReadOnlyList<string> args, ref int index, string option)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        if (++index >= args.Count || string.IsNullOrWhiteSpace(args[index]))[m
+[32m+[m[32m        {[m
+[32m+[m[32m            throw new ArgumentException($"Option '{option}' requires a value.", nameof(args));[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        return args[index];[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private static int ParseInteger(IReadOnlyList<string> args, ref int index, string option)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        var value = ParseValue(args, ref index, option);[m
+[32m+[m[32m        if (!int.TryParse(value, System.Globalization.NumberStyles.None,[m
+[32m+[m[32m                System.Globalization.CultureInfo.InvariantCulture, out var parsed))[m
+[32m+[m[32m        {[m
+[32m+[m[32m            throw new ArgumentException($"Option '{option}' requires an integer value.", nameof(args));[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        return parsed;[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[1mdiff --git a/src/SmartMeter.Client.Core/Runtime/IMeterRunner.cs b/src/SmartMeter.Client.Core/Runtime/IMeterRunner.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..35e9be5[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client.Core/Runtime/IMeterRunner.cs[m
+[36m@@ -0,0 +1,17 @@[m
+[32m+[m[32musing SmartMeter.Contracts.Messages;[m
+[32m+[m[32musing SmartMeter.Client.Core.Generation;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Core.Runtime;[m
+[32m+[m
+[32m+[m[32mpublic interface IMeterRunner[m
+[32m+[m[32m{[m
+[32m+[m[32m    event Action<ConnectionState>? StateChanged;[m
+[32m+[m[32m    event Action<BillPayload>? BillReceived;[m
+[32m+[m[32m    event Action<string>? ErrorOccurred;[m
+[32m+[m[32m    event Action<MeterReadingDraft>? ReadingSubmitted;[m
+[32m+[m
+[32m+[m[32m    string MeterId { get; }[m
+[32m+[m[32m    ConnectionState State { get; }[m
+[32m+[m
+[32m+[m[32m    Task RunAsync(CancellationToken cancellationToken = default);[m
+[32m+[m[32m}[m
+[1mdiff --git a/src/SmartMeter.Client.Core/Runtime/MeterRunner.cs b/src/SmartMeter.Client.Core/Runtime/MeterRunner.cs[m
+[1mindex bfb1ef1..0fe45f3 100644[m
+[1m--- a/src/SmartMeter.Client.Core/Runtime/MeterRunner.cs[m
+[1m+++ b/src/SmartMeter.Client.Core/Runtime/MeterRunner.cs[m
+[36m@@ -2,10 +2,11 @@[m [musing SmartMeter.Client.Core.Generation;[m
+ using SmartMeter.Client.Core.Resilience;[m
+ using SmartMeter.Client.Core.Transport;[m
+ using Microsoft.Extensions.Logging;[m
+[32m+[m[32musing SmartMeter.Contracts.Messages;[m
+ [m
+ namespace SmartMeter.Client.Core.Runtime;[m
+ [m
+[31m-public sealed class MeterRunner[m
+[32m+[m[32mpublic sealed class MeterRunner : IMeterRunner[m
+ {[m
+     private readonly string _meterId;[m
+     private readonly IMeterConnection _connection;[m
+[36m@@ -32,10 +33,19 @@[m [mpublic sealed class MeterRunner[m
+         _retryPolicy = retryPolicy ?? new RetryPolicy();[m
+         _timeProvider = timeProvider ?? TimeProvider.System;[m
+         _logger = logger;[m
+[32m+[m[32m        _connection.BillReceived += OnBillReceived;[m
+     }[m
+ [m
+     public ConnectionStateMachine StateMachine { get; } = new();[m
+ [m
+[32m+[m[32m    public event Action<ConnectionState>? StateChanged;[m
+[32m+[m[32m    public event Action<BillPayload>? BillReceived;[m
+[32m+[m[32m    public event Action<string>? ErrorOccurred;[m
+[32m+[m[32m    public event Action<MeterReadingDraft>? ReadingSubmitted;[m
+[32m+[m
+[32m+[m[32m    public string MeterId => _meterId;[m
+[32m+[m[32m    public ConnectionState State => StateMachine.State;[m
+[32m+[m
+     public async Task RunAsync(CancellationToken cancellationToken = default)[m
+     {[m
+         if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)[m
+[36m@@ -51,14 +61,15 @@[m [mpublic sealed class MeterRunner[m
+                 var connected = false;[m
+                 try[m
+                 {[m
+[31m-                    StateMachine.StartConnecting();[m
+[32m+[m[32m                    Transition(StateMachine.StartConnecting);[m
+                     await _connection.ConnectAsync(cancellationToken);[m
+                     connected = true;[m
+[31m-                    StateMachine.ConnectionSucceeded();[m
+[32m+[m[32m                    Transition(StateMachine.ConnectionSucceeded);[m
+ [m
+                     await foreach (var reading in _readingGenerator.GenerateReadingsAsync(_meterId, cancellationToken))[m
+                     {[m
+                         await _connection.SendReadingAsync(reading, cancellationToken);[m
+[32m+[m[32m                        ReadingSubmitted?.Invoke(reading);[m
+                         attemptNumber = 0;[m
+                     }[m
+ [m
+[36m@@ -67,6 +78,7 @@[m [mpublic sealed class MeterRunner[m
+                 catch (PermanentConnectionRefusedException)[m
+                 {[m
+                     const string message = "The broker permanently refused meter";[m
+[32m+[m[32m                    ErrorOccurred?.Invoke($"The broker permanently refused meter '{_meterId}'. Check the meter credentials.");[m
+                     if (_logger is null)[m
+                     {[m
+                         Console.Error.WriteLine($"{message} '{_meterId}'; the client will not retry.");[m
+[36m@@ -80,6 +92,7 @@[m [mpublic sealed class MeterRunner[m
+                 }[m
+                 catch (TemporaryTransportException exception)[m
+                 {[m
+[32m+[m[32m                    ErrorOccurred?.Invoke(exception.Message);[m
+                     if (_logger is null)[m
+                     {[m
+                         Console.Error.WriteLine([m
+[36m@@ -97,12 +110,12 @@[m [mpublic sealed class MeterRunner[m
+ [m
+                     if (StateMachine.State == ConnectionState.Connecting)[m
+                     {[m
+[31m-                        StateMachine.ConnectionFailed();[m
+[32m+[m[32m                        Transition(StateMachine.ConnectionFailed);[m
+                     }[m
+                     else if (StateMachine.State == ConnectionState.Connected)[m
+                     {[m
+[31m-                        StateMachine.ConnectionDegraded();[m
+[31m-                        StateMachine.ConnectionFailed();[m
+[32m+[m[32m                        Transition(StateMachine.ConnectionDegraded);[m
+[32m+[m[32m                        Transition(StateMachine.ConnectionFailed);[m
+                     }[m
+                 }[m
+                 finally[m
+[36m@@ -118,7 +131,7 @@[m [mpublic sealed class MeterRunner[m
+                     {[m
+                         if (StateMachine.State != ConnectionState.Disconnected)[m
+                         {[m
+[31m-                            StateMachine.ConnectionDisconnected();[m
+[32m+[m[32m                            Transition(StateMachine.ConnectionDisconnected);[m
+                         }[m
+                     }[m
+                 }[m
+[36m@@ -137,4 +150,15 @@[m [mpublic sealed class MeterRunner[m
+             Volatile.Write(ref _isRunning, 0);[m
+         }[m
+     }[m
+[32m+[m
+[32m+[m[32m    private void Transition(Action transition)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        transition();[m
+[32m+[m[32m        StateChanged?.Invoke(StateMachine.State);[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private void OnBillReceived(BillPayload bill)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        BillReceived?.Invoke(bill);[m
+[32m+[m[32m    }[m
+ }[m
+[1mdiff --git a/src/SmartMeter.Client.Core/Threading/IUiDispatcher.cs b/src/SmartMeter.Client.Core/Threading/IUiDispatcher.cs[m
+[1mindex 2ab4926..0fe63d3 100644[m
+[1m--- a/src/SmartMeter.Client.Core/Threading/IUiDispatcher.cs[m
+[1m+++ b/src/SmartMeter.Client.Core/Threading/IUiDispatcher.cs[m
+[36m@@ -2,5 +2,5 @@[m [mnamespace SmartMeter.Client.Core.Threading;[m
+ [m
+ public interface IUiDispatcher[m
+ {[m
+[31m-    [m
+[32m+[m[32m    void Post(Action action);[m
+ }[m
+\ No newline at end of file[m
+[1mdiff --git a/src/SmartMeter.Client.Core/Transport/MeterMqttConnection.cs b/src/SmartMeter.Client.Core/Transport/MeterMqttConnection.cs[m
+[1mindex 070a640..2c03398 100644[m
+[1m--- a/src/SmartMeter.Client.Core/Transport/MeterMqttConnection.cs[m
+[1m+++ b/src/SmartMeter.Client.Core/Transport/MeterMqttConnection.cs[m
+[36m@@ -99,6 +99,13 @@[m [mpublic sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable[m
+             await DisconnectAfterFailedSetupAsync();[m
+             throw;[m
+         }[m
+[32m+[m[32m        catch (OperationCanceledException exception)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            await DisconnectAfterFailedSetupAsync();[m
+[32m+[m[32m            throw new TemporaryTransportException([m
+[32m+[m[32m                $"Connection to broker '{_options.BrokerHost}:{_options.BrokerPort}' was interrupted.",[m
+[32m+[m[32m                exception);[m
+[32m+[m[32m        }[m
+         catch (MqttCommunicationException exception)[m
+         {[m
+             await DisconnectAfterFailedSetupAsync();[m
+[36m@@ -166,6 +173,10 @@[m [mpublic sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable[m
+         {[m
+             throw;[m
+         }[m
+[32m+[m[32m        catch (OperationCanceledException exception)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            throw new TemporaryTransportException("Publishing the meter reading was interrupted.", exception);[m
+[32m+[m[32m        }[m
+         catch (MqttCommunicationException exception)[m
+         {[m
+             throw new TemporaryTransportException("Publishing the meter reading failed.", exception);[m
+[1mdiff --git a/src/SmartMeter.Client.Core/ViewModels/BillBandViewModel.cs b/src/SmartMeter.Client.Core/ViewModels/BillBandViewModel.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..7f925c9[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client.Core/ViewModels/BillBandViewModel.cs[m
+[36m@@ -0,0 +1,24 @@[m
+[32m+[m[32musing System.Globalization;[m
+[32m+[m[32musing SmartMeter.Contracts.Messages;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Core.ViewModels;[m
+[32m+[m
+[32m+[m[32mpublic sealed class BillBandViewModel[m
+[32m+[m[32m{[m
+[32m+[m[32m    public BillBandViewModel(BillBandPayload band)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(band);[m
+[32m+[m
+[32m+[m[32m        DisplayName = band.DisplayName;[m
+[32m+[m[32m        Window = band.Window;[m
+[32m+[m[32m        Usage = $"{band.PeriodKwh.ToString("N2", CultureInfo.GetCultureInfo("en-GB"))} kWh";[m
+[32m+[m[32m        UnitRate = $"{(band.PricePencePerKwh / 100m).ToString("C2", CultureInfo.GetCultureInfo("en-GB"))} / kWh";[m
+[32m+[m[32m        EnergyCost = (band.EnergyPence / 100m).ToString("C2", CultureInfo.GetCultureInfo("en-GB"));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    public string DisplayName { get; }[m
+[32m+[m[32m    public string Window { get; }[m
+[32m+[m[32m    public string Usage { get; }[m
+[32m+[m[32m    public string UnitRate { get; }[m
+[32m+[m[32m    public string EnergyCost { get; }[m
+[32m+[m[32m}[m
+[1mdiff --git a/src/SmartMeter.Client.Core/ViewModels/DashboardViewModel.cs b/src/SmartMeter.Client.Core/ViewModels/DashboardViewModel.cs[m
+[1mindex e00511a..33419dc 100644[m
+[1m--- a/src/SmartMeter.Client.Core/ViewModels/DashboardViewModel.cs[m
+[1m+++ b/src/SmartMeter.Client.Core/ViewModels/DashboardViewModel.cs[m
+[36m@@ -1,5 +1,7 @@[m
+ using System.Collections.ObjectModel;[m
+ using CommunityToolkit.Mvvm.ComponentModel;[m
+[32m+[m[32musing SmartMeter.Client.Core.Runtime;[m
+[32m+[m[32musing SmartMeter.Client.Core.Threading;[m
+ using SmartMeter.Contracts.Messages;[m
+ [m
+ namespace SmartMeter.Client.Core.ViewModels;[m
+[36m@@ -18,9 +20,18 @@[m [mpublic partial class DashboardViewModel : ObservableObject[m
+         Alerts = [];[m
+     }[m
+ [m
+[31m-    public MeterPanelViewModel AddMeter(string meterId)[m
+[32m+[m[32m    public MeterPanelViewModel AddMeter([m
+[32m+[m[32m        string meterId,[m
+[32m+[m[32m        IMeterRunner? runner = null,[m
+[32m+[m[32m        IUiDispatcher? dispatcher = null)[m
+     {[m
+         var meter = new MeterPanelViewModel(meterId);[m
+[32m+[m[32m        if (runner is not null)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            ArgumentNullException.ThrowIfNull(dispatcher);[m
+[32m+[m[32m            meter.AttachRunner(runner, dispatcher);[m
+[32m+[m[32m        }[m
+[32m+[m
+         Meters.Add(meter);[m
+         return meter;[m
+     }[m
+[1mdiff --git a/src/SmartMeter.Client.Core/ViewModels/MeterPanelViewModel.cs b/src/SmartMeter.Client.Core/ViewModels/MeterPanelViewModel.cs[m
+[1mindex fcb6e11..83be088 100644[m
+[1m--- a/src/SmartMeter.Client.Core/ViewModels/MeterPanelViewModel.cs[m
+[1m+++ b/src/SmartMeter.Client.Core/ViewModels/MeterPanelViewModel.cs[m
+[36m@@ -1,4 +1,9 @@[m
+[32m+[m[32musing System.Collections.ObjectModel;[m
+[32m+[m[32musing System.Globalization;[m
+ using CommunityToolkit.Mvvm.ComponentModel;[m
+[32m+[m[32musing SmartMeter.Client.Core.Generation;[m
+[32m+[m[32musing SmartMeter.Client.Core.Runtime;[m
+[32m+[m[32musing SmartMeter.Client.Core.Threading;[m
+ using SmartMeter.Contracts.Messages;[m
+ [m
+ namespace SmartMeter.Client.Core.ViewModels;[m
+[36m@@ -20,12 +25,73 @@[m [mpublic partial class MeterPanelViewModel : ObservableObject[m
+     [ObservableProperty][m
+     private string _status = "Waiting for connection";[m
+ [m
+[32m+[m[32m    [ObservableProperty][m
+[32m+[m[32m    private string? _errorMessage;[m
+[32m+[m
+[32m+[m[32m    [ObservableProperty][m
+[32m+[m[32m    private int _currentPowerWatts;[m
+[32m+[m
+[32m+[m[32m    [ObservableProperty][m
+[32m+[m[32m    private ObservableCollection<BillBandViewModel> _billBands = [];[m
+[32m+[m
+[32m+[m[32m    private IMeterRunner? _runner;[m
+[32m+[m[32m    private IUiDispatcher? _dispatcher;[m
+[32m+[m
+     public MeterPanelViewModel(string meterId)[m
+     {[m
+         ArgumentException.ThrowIfNullOrWhiteSpace(meterId);[m
+         _meterId = meterId;[m
+     }[m
+ [m
+[32m+[m[32m    public string EmptyState => HasBill ? string.Empty : "Waiting for first bill";[m
+[32m+[m[32m    public bool IsEmpty => !HasBill;[m
+[32m+[m[32m    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);[m
+[32m+[m[32m    public string BillFreshness => IsStale ? "Out of date" : "Current";[m
+[32m+[m[32m    public string UsageDisplay => LatestBill is null[m
+[32m+[m[32m        ? string.Empty[m
+[32m+[m[32m        : $"{LatestBill.PeriodKwh.ToString("N2", CultureInfo.GetCultureInfo("en-GB"))} kWh";[m
+[32m+[m[32m    public string PeriodDisplay => LatestBill is null[m
+[32m+[m[32m        ? string.Empty[m
+[32m+[m[32m        : $"{LatestBill.PeriodStartUtc.ToString("d MMM yyyy", CultureInfo.GetCultureInfo("en-GB"))} – " +[m
+[32m+[m[32m          LatestBill.GeneratedAtUtc.ToString("d MMM yyyy", CultureInfo.GetCultureInfo("en-GB"));[m
+[32m+[m[32m    public string EnergyCostDisplay => FormatPounds(LatestBill?.EnergyPence);[m
+[32m+[m[32m    public string StandingChargeDisplay => FormatPounds(LatestBill?.StandingChargePence);[m
+[32m+[m[32m    public string NetAmountDisplay => FormatPounds(LatestBill?.NetAmountPence);[m
+[32m+[m[32m    public string VatDisplay => FormatPounds(LatestBill?.VatPence);[m
+[32m+[m[32m    public string GrossTotalDisplay => FormatPounds(LatestBill?.AmountDue);[m
+[32m+[m
+[32m+[m[32m    partial void OnLatestBillChanged(BillPayload? value)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        OnPropertyChanged(nameof(EmptyState));[m
+[32m+[m[32m        OnPropertyChanged(nameof(UsageDisplay));[m
+[32m+[m[32m        OnPropertyChanged(nameof(PeriodDisplay));[m
+[32m+[m[32m        OnPropertyChanged(nameof(EnergyCostDisplay));[m
+[32m+[m[32m        OnPropertyChanged(nameof(StandingChargeDisplay));[m
+[32m+[m[32m        OnPropertyChanged(nameof(NetAmountDisplay));[m
+[32m+[m[32m        OnPropertyChanged(nameof(VatDisplay));[m
+[32m+[m[32m        OnPropertyChanged(nameof(GrossTotalDisplay));[m
+[32m+[m[32m        BillBands = value is null[m
+[32m+[m[32m            ? [][m
+[32m+[m[32m            : new ObservableCollection<BillBandViewModel>([m
+[32m+[m[32m                value.Bands.Select(band => new BillBandViewModel(band)));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    partial void OnHasBillChanged(bool value)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        OnPropertyChanged(nameof(EmptyState));[m
+[32m+[m[32m        OnPropertyChanged(nameof(IsEmpty));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    partial void OnIsStaleChanged(bool value)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        OnPropertyChanged(nameof(BillFreshness));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    partial void OnErrorMessageChanged(string? value)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        OnPropertyChanged(nameof(HasError));[m
+[32m+[m[32m    }[m
+[32m+[m
+     public void ApplyBill(BillPayload bill)[m
+     {[m
+         ArgumentNullException.ThrowIfNull(bill);[m
+[36m@@ -33,6 +99,7 @@[m [mpublic partial class MeterPanelViewModel : ObservableObject[m
+         LatestBill = bill;[m
+         HasBill = true;[m
+         IsStale = false;[m
+[32m+[m[32m        ErrorMessage = null;[m
+         Status = "Connected";[m
+     }[m
+ [m
+[36m@@ -41,4 +108,103 @@[m [mpublic partial class MeterPanelViewModel : ObservableObject[m
+         IsStale = true;[m
+         Status = "Stale bill";[m
+     }[m
+[32m+[m
+[32m+[m[32m    public void SetError(string message)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        ArgumentException.ThrowIfNullOrWhiteSpace(message);[m
+[32m+[m[32m        ErrorMessage = message;[m
+[32m+[m[32m        Status = "Connection error";[m
+[32m+[m[32m        if (HasBill)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            IsStale = true;[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    public void AttachRunner(IMeterRunner runner, IUiDispatcher dispatcher)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(runner);[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(dispatcher);[m
+[32m+[m[32m        if (!string.Equals(runner.MeterId, MeterId, StringComparison.Ordinal))[m
+[32m+[m[32m        {[m
+[32m+[m[32m            throw new ArgumentException("Runner meter ID does not match this panel.", nameof(runner));[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        if (_runner is not null)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            _runner.StateChanged -= OnStateChanged;[m
+[32m+[m[32m            _runner.BillReceived -= OnBillReceived;[m
+[32m+[m[32m            _runner.ErrorOccurred -= OnErrorOccurred;[m
+[32m+[m[32m            _runner.ReadingSubmitted -= OnReadingSubmitted;[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        _runner = runner;[m
+[32m+[m[32m        _dispatcher = dispatcher;[m
+[32m+[m[32m        _runner.StateChanged += OnStateChanged;[m
+[32m+[m[32m        _runner.BillReceived += OnBillReceived;[m
+[32m+[m[32m        _runner.ErrorOccurred += OnErrorOccurred;[m
+[32m+[m[32m        _runner.ReadingSubmitted += OnReadingSubmitted;[m
+[32m+[m[32m        dispatcher.Post(() => UpdateConnectionState(runner.State));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private void UpdateConnectionState(ConnectionState state)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        switch (state)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            case ConnectionState.Connecting:[m
+[32m+[m[32m                Status = IsStale ? "Reconnecting; last bill is out of date" : "Connecting";[m
+[32m+[m[32m                break;[m
+[32m+[m[32m            case ConnectionState.Connected:[m
+[32m+[m[32m                ErrorMessage = null;[m
+[32m+[m[32m                Status = IsStale ? "Connected; waiting for an updated bill" : "Connected";[m
+[32m+[m[32m                break;[m
+[32m+[m[32m            case ConnectionState.Degraded:[m
+[32m+[m[32m                if (HasBill)[m
+[32m+[m[32m                {[m
+[32m+[m[32m                    MarkStale();[m
+[32m+[m[32m                }[m
+[32m+[m[32m                else[m
+[32m+[m[32m                {[m
+[32m+[m[32m                    Status = "Connection interrupted";[m
+[32m+[m[32m                }[m
+[32m+[m[32m                break;[m
+[32m+[m[32m            case ConnectionState.WaitingToRetry:[m
+[32m+[m[32m                ErrorMessage = "Broker unavailable; retrying automatically.";[m
+[32m+[m[32m                Status = IsStale ? "Retrying; last bill is out of date" : "Retrying connection";[m
+[32m+[m[32m                break;[m
+[32m+[m[32m            case ConnectionState.Disconnected:[m
+[32m+[m[32m                if (!IsStale && HasBill)[m
+[32m+[m[32m                {[m
+[32m+[m[32m                    ErrorMessage = "Disconnected from broker.";[m
+[32m+[m[32m                }[m
+[32m+[m[32m                Status = IsStale ? "Disconnected; last bill is out of date" : "Disconnected";[m
+[32m+[m[32m                break;[m
+[32m+[m[32m            default:[m
+[32m+[m[32m                throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown connection state.");[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private void OnStateChanged(ConnectionState state)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        _dispatcher?.Post(() => UpdateConnectionState(state));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private void OnBillReceived(BillPayload bill)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        _dispatcher?.Post(() => ApplyBill(bill));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private void OnErrorOccurred(string message)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        _dispatcher?.Post(() => SetError(message));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private void OnReadingSubmitted(MeterReadingDraft reading)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        _dispatcher?.Post(() => CurrentPowerWatts = reading.PowerWatts);[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private static string FormatPounds(decimal? amountPence) =>[m
+[32m+[m[32m        amountPence is null[m
+[32m+[m[32m            ? string.Empty[m
+[32m+[m[32m            : (amountPence.Value / 100m).ToString("C2", CultureInfo.GetCultureInfo("en-GB"));[m
+ }[m
+[1mdiff --git a/src/SmartMeter.Client/App.axaml b/src/SmartMeter.Client/App.axaml[m
+[1mindex 1665ff3..58b66b1 100644[m
+[1m--- a/src/SmartMeter.Client/App.axaml[m
+[1m+++ b/src/SmartMeter.Client/App.axaml[m
+[36m@@ -2,6 +2,7 @@[m
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"[m
+              x:Class="SmartMeter.Client.App"[m
+              xmlns:local="using:SmartMeter.Client"[m
+[32m+[m[32m             xmlns:composition="using:SmartMeter.Client.Composition"[m
+              RequestedThemeVariant="Default">[m
+              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->[m
+ [m
+[36m@@ -9,6 +10,10 @@[m
+         <local:ViewLocator />[m
+     </Application.DataTemplates>[m
+ [m
+[32m+[m[32m    <Application.Resources>[m
+[32m+[m[32m        <composition:DemandBarConverter x:Key="DemandBarConverter" />[m
+[32m+[m[32m    </Application.Resources>[m
+[32m+[m
+     <Application.Styles>[m
+         <FluentTheme />[m
+     </Application.Styles>[m
+[1mdiff --git a/src/SmartMeter.Client/App.axaml.cs b/src/SmartMeter.Client/App.axaml.cs[m
+[1mindex 6e5b789..5127399 100644[m
+[1m--- a/src/SmartMeter.Client/App.axaml.cs[m
+[1m+++ b/src/SmartMeter.Client/App.axaml.cs[m
+[36m@@ -1,9 +1,11 @@[m
+[32m+[m[32musing System.Text.Json;[m
+ using Avalonia;[m
+ using Avalonia.Controls.ApplicationLifetimes;[m
+ using Avalonia.Markup.Xaml;[m
+[32m+[m[32musing SmartMeter.Client.Composition;[m
+ using SmartMeter.Client.ViewModels;[m
+ using SmartMeter.Client.Views;[m
+[31m-using SmartMeter.Client.Transport;[m
+[32m+[m[32musing SmartMeter.Client.Threading;[m
+ [m
+ namespace SmartMeter.Client;[m
+ [m
+[36m@@ -18,12 +20,32 @@[m [mpublic partial class App : Application[m
+     {[m
+         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)[m
+         {[m
+[31m-            var viewModel = new MainViewModel(new DemoMeterConnection());[m
+[32m+[m[32m            MainViewModel viewModel;[m
+[32m+[m[32m            ClientHost? host = null;[m
+[32m+[m[32m            try[m
+[32m+[m[32m            {[m
+[32m+[m[32m                host = ClientApplication.CreateHost(desktop.Args ?? []);[m
+[32m+[m[32m                viewModel = new MainViewModel(host.Runners, new AvaloniaUiDispatcher());[m
+[32m+[m[32m            }[m
+[32m+[m[32m            catch (Exception exception) when ([m
+[32m+[m[32m                exception is ArgumentException or IOException or InvalidOperationException or JsonException)[m
+[32m+[m[32m            {[m
+[32m+[m[32m                viewModel = new MainViewModel([], new AvaloniaUiDispatcher(), exception.Message);[m
+[32m+[m[32m            }[m
+[32m+[m
+             desktop.MainWindow = new MainWindow[m
+             {[m
+                 DataContext = viewModel,[m
+             };[m
+             _ = viewModel.StartAsync();[m
+[32m+[m[32m            if (host is not null)[m
+[32m+[m[32m            {[m
+[32m+[m[32m                desktop.Exit += async (_, _) =>[m
+[32m+[m[32m                {[m
+[32m+[m[32m                    await viewModel.StopAsync();[m
+[32m+[m[32m                    await host.DisposeAsync();[m
+[32m+[m[32m                };[m
+[32m+[m[32m            }[m
+         }[m
+ [m
+         base.OnFrameworkInitializationCompleted();[m
+[1mdiff --git a/src/SmartMeter.Client/Composition/ClientApplication.cs b/src/SmartMeter.Client/Composition/ClientApplication.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..58db35f[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client/Composition/ClientApplication.cs[m
+[36m@@ -0,0 +1,21 @@[m
+[32m+[m[32musing System.Text.Json;[m
+[32m+[m[32musing SmartMeter.Client.Core.Configuration;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Composition;[m
+[32m+[m
+[32m+[m[32mpublic static class ClientApplication[m
+[32m+[m[32m{[m
+[32m+[m[32m    public static ClientHost CreateHost(IReadOnlyList<string> args)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(args);[m
+[32m+[m
+[32m+[m[32m        var settingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");[m
+[32m+[m[32m        using var settingsStream = File.OpenRead(settingsPath);[m
+[32m+[m[32m        var defaults = JsonSerializer.Deserialize<CommandLineOptions>([m
+[32m+[m[32m            settingsStream,[m
+[32m+[m[32m            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })[m
+[32m+[m[32m            ?? throw new InvalidOperationException("The appsettings.json file contains no client settings.");[m
+[32m+[m
+[32m+[m[32m        return ClientHost.Create(CommandLineOptions.Parse(args, defaults));[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[1mdiff --git a/src/SmartMeter.Client/Composition/ClientHost.cs b/src/SmartMeter.Client/Composition/ClientHost.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..d41bbe8[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client/Composition/ClientHost.cs[m
+[36m@@ -0,0 +1,62 @@[m
+[32m+[m[32musing SmartMeter.Client.Core.Configuration;[m
+[32m+[m[32musing SmartMeter.Client.Core.Runtime;[m
+[32m+[m[32musing SmartMeter.Client.Core.Transport;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Composition;[m
+[32m+[m
+[32m+[m[32mpublic sealed class ClientHost : IAsyncDisposable[m
+[32m+[m[32m{[m
+[32m+[m[32m    private readonly List<MeterMqttConnection> _connections;[m
+[32m+[m
+[32m+[m[32m    private ClientHost(IReadOnlyList<IMeterRunner> runners, List<MeterMqttConnection> connections)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        Runners = runners;[m
+[32m+[m[32m        _connections = connections;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    public IReadOnlyList<IMeterRunner> Runners { get; }[m
+[32m+[m
+[32m+[m[32m    public static ClientHost Create(CommandLineOptions options)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(options);[m
+[32m+[m[32m        var connections = new List<MeterMqttConnection>(options.MeterCount);[m
+[32m+[m[32m        var runners = new List<IMeterRunner>(options.MeterCount);[m
+[32m+[m
+[32m+[m[32m        try[m
+[32m+[m[32m        {[m
+[32m+[m[32m            for (var meterNumber = 1; meterNumber <= options.MeterCount; meterNumber++)[m
+[32m+[m[32m            {[m
+[32m+[m[32m                var meterId = $"MTR-{meterNumber:0000}";[m
+[32m+[m[32m                var clientOptions = new ClientOptions[m
+[32m+[m[32m                {[m
+[32m+[m[32m                    MeterId = meterId,[m
+[32m+[m[32m                    BrokerHost = options.BrokerHost,[m
+[32m+[m[32m                    BrokerPort = options.BrokerPort,[m
+[32m+[m[32m                    ApiKey = options.GetApiKeyForMeter(meterId)[m
+[32m+[m[32m                };[m
+[32m+[m[32m                var connection = new MeterMqttConnection(clientOptions);[m
+[32m+[m[32m                connections.Add(connection);[m
+[32m+[m[32m                runners.Add(MeterRunnerFactory.Create(meterId, connection));[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            return new ClientHost(runners, connections);[m
+[32m+[m[32m        }[m
+[32m+[m[32m        catch[m
+[32m+[m[32m        {[m
+[32m+[m[32m            foreach (var connection in connections)[m
+[32m+[m[32m            {[m
+[32m+[m[32m                connection.DisposeAsync().AsTask().GetAwaiter().GetResult();[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            throw;[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    public async ValueTask DisposeAsync()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        foreach (var connection in _connections)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            await connection.DisposeAsync();[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[1mdiff --git a/src/SmartMeter.Client/Composition/DemandBarConverter.cs b/src/SmartMeter.Client/Composition/DemandBarConverter.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..b280e2d[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client/Composition/DemandBarConverter.cs[m
+[36m@@ -0,0 +1,22 @@[m
+[32m+[m[32musing System.Globalization;[m
+[32m+[m[32musing Avalonia.Data.Converters;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Composition;[m
+[32m+[m
+[32m+[m[32mpublic sealed class DemandBarConverter : IValueConverter[m
+[32m+[m[32m{[m
+[32m+[m[32m    private const int MaximumPowerWatts = 900;[m
+[32m+[m
+[32m+[m[32m    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        if (value is not int powerWatts)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            return 0d;[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        return Math.Clamp(powerWatts, 0, MaximumPowerWatts) * 100d / MaximumPowerWatts;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>[m
+[32m+[m[32m        throw new NotSupportedException("The demand bar is a one-way display.");[m
+[32m+[m[32m}[m
+[1mdiff --git a/src/SmartMeter.Client/SmartMeter.Client.csproj b/src/SmartMeter.Client/SmartMeter.Client.csproj[m
+[1mindex 677b72b..392ab9b 100644[m
+[1m--- a/src/SmartMeter.Client/SmartMeter.Client.csproj[m
+[1m+++ b/src/SmartMeter.Client/SmartMeter.Client.csproj[m
+[36m@@ -9,6 +9,7 @@[m
+   <ItemGroup>[m
+     <Folder Include="Models\" />[m
+     <AvaloniaResource Include="Assets\**" />[m
+[32m+[m[32m    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />[m
+   </ItemGroup>[m
+ [m
+   <ItemGroup>[m
+[1mdiff --git a/src/SmartMeter.Client/Threading/AvaloniaUiDispatcher.cs b/src/SmartMeter.Client/Threading/AvaloniaUiDispatcher.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..4a99ef3[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client/Threading/AvaloniaUiDispatcher.cs[m
+[36m@@ -0,0 +1,13 @@[m
+[32m+[m[32musing Avalonia.Threading;[m
+[32m+[m[32musing SmartMeter.Client.Core.Threading;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Threading;[m
+[32m+[m
+[32m+[m[32mpublic sealed class AvaloniaUiDispatcher : IUiDispatcher[m
+[32m+[m[32m{[m
+[32m+[m[32m    public void Post(Action action)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(action);[m
+[32m+[m[32m        Dispatcher.UIThread.Post(action);[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[1mdiff --git a/src/SmartMeter.Client/ViewModels/MainViewModel.cs b/src/SmartMeter.Client/ViewModels/MainViewModel.cs[m
+[1mindex c5a9c87..2e6ff8c 100644[m
+[1m--- a/src/SmartMeter.Client/ViewModels/MainViewModel.cs[m
+[1m+++ b/src/SmartMeter.Client/ViewModels/MainViewModel.cs[m
+[36m@@ -1,59 +1,110 @@[m
+[31m-using Avalonia.Threading;[m
+ using CommunityToolkit.Mvvm.ComponentModel;[m
+[31m-using SmartMeter.Client.Core.Transport;[m
+[32m+[m[32musing SmartMeter.Client.Core.Runtime;[m
+[32m+[m[32musing SmartMeter.Client.Core.Threading;[m
+ using SmartMeter.Client.Core.ViewModels;[m
+[31m-using SmartMeter.Contracts.Messages;[m
+ [m
+ namespace SmartMeter.Client.ViewModels;[m
+ [m
+ public partial class MainViewModel : ViewModelBase[m
+ {[m
+[31m-    private readonly IMeterConnection _connection;[m
+[31m-[m
+[31m-    [ObservableProperty][m
+[31m-    private BillPayload? _bill;[m
+[31m-[m
+[31m-    [ObservableProperty][m
+[31m-    private bool _hasBill;[m
+[32m+[m[32m    private readonly IReadOnlyList<IMeterRunner> _runners;[m
+[32m+[m[32m    private readonly IUiDispatcher _dispatcher;[m
+[32m+[m[32m    private readonly CancellationTokenSource _shutdown = new();[m
+[32m+[m[32m    private Task? _runTask;[m
+ [m
+     [ObservableProperty][m
+     private string _status = "Starting sample meter connection...";[m
+ [m
+     public DashboardViewModel Dashboard { get; }[m
+ [m
+[31m-    public MainViewModel(IMeterConnection connection)[m
+[32m+[m[32m    public MainViewModel([m
+[32m+[m[32m        IEnumerable<IMeterRunner> runners,[m
+[32m+[m[32m        IUiDispatcher dispatcher,[m
+[32m+[m[32m        string? startupError = null)[m
+     {[m
+[31m-        ArgumentNullException.ThrowIfNull(connection);[m
+[31m-        _connection = connection;[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(runners);[m
+[32m+[m[32m        ArgumentNullException.ThrowIfNull(dispatcher);[m
+[32m+[m[32m        _runners = runners.ToArray();[m
+[32m+[m[32m        _dispatcher = dispatcher;[m
+         Dashboard = new DashboardViewModel();[m
+[31m-        Dashboard.AddMeter("MTR-0001");[m
+[31m-        _connection.BillReceived += OnBillReceived;[m
+[32m+[m[32m        foreach (var runner in _runners)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            Dashboard.AddMeter(runner.MeterId, runner, dispatcher);[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        if (startupError is not null)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            _status = startupError;[m
+[32m+[m[32m        }[m
+[32m+[m[32m        else[m
+[32m+[m[32m        {[m
+[32m+[m[32m            _status = $"Starting {_runners.Count} meter{(_runners.Count == 1 ? string.Empty : "s")}...";[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    public Task StartAsync(CancellationToken cancellationToken = default)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        if (_runTask is not null)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            throw new InvalidOperationException("The client host has already been started.");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        _runTask = RunAllAsync(cancellationToken);[m
+[32m+[m[32m        return _runTask;[m
+     }[m
+ [m
+[31m-    public async Task StartAsync()[m
+[32m+[m[32m    public async Task StopAsync()[m
+     {[m
+[32m+[m[32m        await _shutdown.CancelAsync();[m
+[32m+[m[32m        if (_runTask is not null)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            try[m
+[32m+[m[32m            {[m
+[32m+[m[32m                await _runTask;[m
+[32m+[m[32m            }[m
+[32m+[m[32m            catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)[m
+[32m+[m[32m            {[m
+[32m+[m[32m            }[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private async Task RunAllAsync(CancellationToken cancellationToken)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        if (_runners.Count == 0)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            return;[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource([m
+[32m+[m[32m            cancellationToken,[m
+[32m+[m[32m            _shutdown.Token);[m
+         try[m
+         {[m
+[31m-            await _connection.ConnectAsync();[m
+[31m-            Status = "Connected to sample meter";[m
+[31m-            var panel = Dashboard.GetOrAddMeter("MTR-0001");[m
+[31m-            panel.Status = "Connected";[m
+[32m+[m[32m            await Task.WhenAll(_runners.Select(runner => RunMeterAsync(runner, linkedCancellation.Token)));[m
+         }[m
+[31m-        catch (Exception exception)[m
+[32m+[m[32m        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)[m
+         {[m
+[31m-            Status = $"Connection failed: {exception.Message}";[m
+[31m-            Dashboard.MarkMeterStale("MTR-0001");[m
+         }[m
+     }[m
+ [m
+[31m-    private void OnBillReceived(BillPayload bill)[m
+[32m+[m[32m    private async Task RunMeterAsync(IMeterRunner runner, CancellationToken cancellationToken)[m
+     {[m
+[31m-        Dispatcher.UIThread.Post(() =>[m
+[32m+[m[32m        try[m
+[32m+[m[32m        {[m
+[32m+[m[32m            await runner.RunAsync(cancellationToken);[m
+[32m+[m[32m        }[m
+[32m+[m[32m        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)[m
+         {[m
+[31m-            Dashboard.ApplyBill(bill);[m
+[31m-            Bill = bill;[m
+[31m-            HasBill = true;[m
+[31m-            Status = "Bill refreshed";[m
+[31m-        });[m
+[32m+[m[32m            throw;[m
+[32m+[m[32m        }[m
+[32m+[m[32m        catch (Exception exception)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            _dispatcher.Post(() =>[m
+[32m+[m[32m            {[m
+[32m+[m[32m                var panel = Dashboard.GetOrAddMeter(runner.MeterId);[m
+[32m+[m[32m                panel.SetError(exception.Message);[m
+[32m+[m[32m                Status = $"Meter {runner.MeterId} failed: {exception.Message}";[m
+[32m+[m[32m            });[m
+[32m+[m[32m        }[m
+     }[m
+ }[m
+[1mdiff --git a/src/SmartMeter.Client/Views/MainWindow.axaml b/src/SmartMeter.Client/Views/MainWindow.axaml[m
+[1mindex dd1fe56..6a232e5 100644[m
+[1m--- a/src/SmartMeter.Client/Views/MainWindow.axaml[m
+[1m+++ b/src/SmartMeter.Client/Views/MainWindow.axaml[m
+[36m@@ -1,40 +1,36 @@[m
+ <Window xmlns="https://github.com/avaloniaui"[m
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"[m
+         xmlns:vm="using:SmartMeter.Client.ViewModels"[m
+[32m+[m[32m        xmlns:corevm="using:SmartMeter.Client.Core.ViewModels"[m
+[32m+[m[32m        xmlns:views="using:SmartMeter.Client.Views"[m
+         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"[m
+         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"[m
+         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"[m
+         x:Class="SmartMeter.Client.Views.MainWindow"[m
+         x:DataType="vm:MainViewModel"[m
+         Icon="/Assets/avalonia-logo.ico"[m
+[31m-        Title="Smart Meter Bill">[m
+[31m-[m
+[31m-    <Design.DataContext>[m
+[31m-        <!-- This only sets the DataContext for the previewer in an IDE,[m
+[31m-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->[m
+[31m-        <vm:MainViewModel />[m
+[31m-    </Design.DataContext>[m
+[32m+[m[32m        Title="Smart Meter Dashboard"[m
+[32m+[m[32m        Width="1200" Height="850">[m
+ [m
+     <Border Padding="32" HorizontalAlignment="Center" VerticalAlignment="Center">[m
+[31m-    <StackPanel Spacing="12" MinWidth="320">[m
+[31m-        <TextBlock Text="Smart meter bill" FontSize="26" FontWeight="Bold" />[m
+[31m-        <TextBlock Text="{Binding Status}" />[m
+[31m-        <Border IsVisible="{Binding HasBill}" Padding="16" CornerRadius="8"[m
+[31m-                BorderBrush="Gray" BorderThickness="1">[m
+[31m-            <StackPanel Spacing="8">[m
+[31m-                <TextBlock Text="{Binding Bill.MeterId}" FontSize="18" FontWeight="SemiBold" />[m
+[31m-                <TextBlock Text="{Binding Bill.TariffPlanId, StringFormat='Tariff: {0}'}" />[m
+[31m-                <TextBlock Text="{Binding Bill.PeriodKwh, StringFormat='Usage: {0:F2} kWh'}" />[m
+[31m-                <TextBlock Text="{Binding Bill.EnergyPence, StringFormat='Energy: {0:F2} p'}" />[m
+[31m-                <TextBlock Text="{Binding Bill.StandingChargePence, StringFormat='Standing charge: {0:F2} p'}" />[m
+[31m-                <TextBlock Text="{Binding Bill.NetAmountPence, StringFormat='Net: {0:F2} p'}" />[m
+[31m-                <TextBlock Text="{Binding Bill.VatPence, StringFormat='VAT: {0:F2} p'}" />[m
+[31m-                <TextBlock Text="{Binding Bill.Currency, StringFormat='Currency: {0}'}" />[m
+[31m-                <TextBlock Text="{Binding Bill.AmountDue, StringFormat='Amount due: {0:F2}'}"[m
+[31m-                           FontSize="20" FontWeight="Bold" />[m
+[31m-            </StackPanel>[m
+[31m-        </Border>[m
+[31m-    </StackPanel>[m
+[32m+[m[32m        <Grid MinWidth="320" RowDefinitions="Auto,Auto,*">[m
+[32m+[m[32m            <TextBlock Grid.Row="0" Text="Smart meter dashboard" FontSize="26" FontWeight="Bold" />[m
+[32m+[m[32m            <TextBlock Grid.Row="1" Text="{Binding Status}" Margin="0,8" />[m
+[32m+[m[32m            <ScrollViewer Grid.Row="2">[m
+[32m+[m[32m                <ItemsControl ItemsSource="{Binding Dashboard.Meters}">[m
+[32m+[m[32m                    <ItemsControl.ItemsPanel>[m
+[32m+[m[32m                        <ItemsPanelTemplate>[m
+[32m+[m[32m                            <WrapPanel Orientation="Horizontal" />[m
+[32m+[m[32m                        </ItemsPanelTemplate>[m
+[32m+[m[32m                    </ItemsControl.ItemsPanel>[m
+[32m+[m[32m                    <ItemsControl.ItemTemplate>[m
+[32m+[m[32m                        <DataTemplate x:DataType="corevm:MeterPanelViewModel">[m
+[32m+[m[32m                            <views:MeterPanelView />[m
+[32m+[m[32m                        </DataTemplate>[m
+[32m+[m[32m                    </ItemsControl.ItemTemplate>[m
+[32m+[m[32m                </ItemsControl>[m
+[32m+[m[32m            </ScrollViewer>[m
+[32m+[m[32m        </Grid>[m
+     </Border>[m
+ [m
+ </Window>[m
+[1mdiff --git a/src/SmartMeter.Client/Views/MeterPanelView.axaml b/src/SmartMeter.Client/Views/MeterPanelView.axaml[m
+[1mnew file mode 100644[m
+[1mindex 0000000..e30f125[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client/Views/MeterPanelView.axaml[m
+[36m@@ -0,0 +1,46 @@[m
+[32m+[m[32m<UserControl xmlns="https://github.com/avaloniaui"[m
+[32m+[m[32m             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"[m
+[32m+[m[32m             xmlns:corevm="using:SmartMeter.Client.Core.ViewModels"[m
+[32m+[m[32m             x:Class="SmartMeter.Client.Views.MeterPanelView"[m
+[32m+[m[32m             x:DataType="corevm:MeterPanelViewModel">[m
+[32m+[m[32m    <Border Width="350" Margin="8" Padding="16" CornerRadius="8"[m
+[32m+[m[32m            BorderBrush="Gray" BorderThickness="1">[m
+[32m+[m[32m        <StackPanel Spacing="8">[m
+[32m+[m[32m            <TextBlock Text="{Binding MeterId}" FontSize="18" FontWeight="SemiBold" />[m
+[32m+[m[32m            <TextBlock Text="{Binding Status}" />[m
+[32m+[m[32m            <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"[m
+[32m+[m[32m                       Foreground="Red" TextWrapping="Wrap" />[m
+[32m+[m[32m            <StackPanel Spacing="2">[m
+[32m+[m[32m                <TextBlock Text="{Binding CurrentPowerWatts, StringFormat='Current demand: {0} W'}" />[m
+[32m+[m[32m                <ProgressBar Minimum="0" Maximum="100"[m
+[32m+[m[32m                             Value="{Binding CurrentPowerWatts, Converter={StaticResource DemandBarConverter}}" />[m
+[32m+[m[32m            </StackPanel>[m
+[32m+[m[32m            <TextBlock Text="{Binding BillFreshness}" IsVisible="{Binding HasBill}" />[m
+[32m+[m[32m            <TextBlock Text="{Binding EmptyState}" IsVisible="{Binding IsEmpty}" />[m
+[32m+[m[32m            <StackPanel IsVisible="{Binding HasBill}" Spacing="6">[m
+[32m+[m[32m                <TextBlock Text="{Binding LatestBill.TariffPlanId, StringFormat='Tariff: {0}'}" />[m
+[32m+[m[32m                <TextBlock Text="{Binding PeriodDisplay, StringFormat='Period: {0}'}" />[m
+[32m+[m[32m                <TextBlock Text="{Binding UsageDisplay, StringFormat='Usage: {0}'}" />[m
+[32m+[m[32m                <TextBlock Text="{Binding EnergyCostDisplay, StringFormat='Energy: {0}'}" />[m
+[32m+[m[32m                <TextBlock Text="{Binding StandingChargeDisplay, StringFormat='Standing charge: {0}'}" />[m
+[32m+[m[32m                <TextBlock Text="{Binding NetAmountDisplay, StringFormat='Net: {0}'}" />[m
+[32m+[m[32m                <TextBlock Text="{Binding VatDisplay, StringFormat='VAT: {0}'}" />[m
+[32m+[m[32m                <ItemsControl ItemsSource="{Binding BillBands}">[m
+[32m+[m[32m                    <ItemsControl.ItemTemplate>[m
+[32m+[m[32m                        <DataTemplate x:DataType="corevm:BillBandViewModel">[m
+[32m+[m[32m                            <StackPanel Spacing="2">[m
+[32m+[m[32m                                <TextBlock Text="{Binding DisplayName, StringFormat='Band: {0}'}" />[m
+[32m+[m[32m                                <TextBlock Text="{Binding Window, StringFormat='Window: {0}'}" />[m
+[32m+[m[32m                                <TextBlock Text="{Binding Usage, StringFormat='Band usage: {0}'}" />[m
+[32m+[m[32m                                <TextBlock Text="{Binding UnitRate, StringFormat='Rate: {0}'}" />[m
+[32m+[m[32m                                <TextBlock Text="{Binding EnergyCost, StringFormat='Band energy: {0}'}" />[m
+[32m+[m[32m                            </StackPanel>[m
+[32m+[m[32m                        </DataTemplate>[m
+[32m+[m[32m                    </ItemsControl.ItemTemplate>[m
+[32m+[m[32m                </ItemsControl>[m
+[32m+[m[32m                <TextBlock Text="{Binding GrossTotalDisplay, StringFormat='Gross total: {0}'}"[m
+[32m+[m[32m                           FontSize="20" FontWeight="Bold" />[m
+[32m+[m[32m            </StackPanel>[m
+[32m+[m[32m        </StackPanel>[m
+[32m+[m[32m    </Border>[m
+[32m+[m[32m</UserControl>[m
+[1mdiff --git a/src/SmartMeter.Client/Views/MeterPanelView.axaml.cs b/src/SmartMeter.Client/Views/MeterPanelView.axaml.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..c99283a[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client/Views/MeterPanelView.axaml.cs[m
+[36m@@ -0,0 +1,11 @@[m
+[32m+[m[32musing Avalonia.Controls;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Views;[m
+[32m+[m
+[32m+[m[32mpublic partial class MeterPanelView : UserControl[m
+[32m+[m[32m{[m
+[32m+[m[32m    public MeterPanelView()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        InitializeComponent();[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[1mdiff --git a/src/SmartMeter.Client/appsettings.json b/src/SmartMeter.Client/appsettings.json[m
+[1mnew file mode 100644[m
+[1mindex 0000000..bfb2e5e[m
+[1m--- /dev/null[m
+[1m+++ b/src/SmartMeter.Client/appsettings.json[m
+[36m@@ -0,0 +1,6 @@[m
+[32m+[m[32m{[m
+[32m+[m[32m  "MeterCount": 1,[m
+[32m+[m[32m  "BrokerHost": "localhost",[m
+[32m+[m[32m  "BrokerPort": 5061,[m
+[32m+[m[32m  "ApiKey": ""[m
+[32m+[m[32m}[m
+[1mdiff --git a/tests/README.md b/tests/README.md[m
+[1mindex acb7081..368fc2f 100644[m
+[1m--- a/tests/README.md[m
+[1m+++ b/tests/README.md[m
+[36m@@ -8,7 +8,7 @@[m [mThree empty test projects. **`docs/team-plan.md` §8 is the authority**; if this[m
+ | Project | What it proves | Support folder |[m
+ |---|---|---|[m
+ | `SmartMeter.Server.Tests/` | The billing rules are right and the server's own classes behave: validation outcomes, tariff maths, the meter actor, the grid alert path. No network, no broker. | `Support/` — R4 only |[m
+[31m-| `SmartMeter.Client.Core.Tests/` | The client's logic works with no window and no broker: the connection state machine, the retry policy, reading generation, the bill view model. | `Support/` — R4 only |[m
+[32m+[m[32m| `SmartMeter.Client.Core.Tests/` | The client's logic works with no window and no broker: the connection state machine, retry policy, reading generation, meter runner, stale-bill recovery and panel view model. | `Support/` — R4 only |[m
+ | `SmartMeter.Integration.Tests/` | The whole journey works end to end: a real broker on a test port, a simulated meter dialling in, a reading routed, a bill pushed back. Slower, and the one that catches wiring mistakes. | every file is R4's |[m
+ [m
+ ## Two rules that are easy to get wrong[m
+[1mdiff --git a/tests/SmartMeter.Client.Core.Tests/Configuration/CommandLineOptionsTests.cs b/tests/SmartMeter.Client.Core.Tests/Configuration/CommandLineOptionsTests.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..11a8496[m
+[1m--- /dev/null[m
+[1m+++ b/tests/SmartMeter.Client.Core.Tests/Configuration/CommandLineOptionsTests.cs[m
+[36m@@ -0,0 +1,61 @@[m
+[32m+[m[32musing SmartMeter.Client.Core.Configuration;[m
+[32m+[m[32musing Xunit;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Core.Tests.Configuration;[m
+[32m+[m
+[32m+[m[32mpublic class CommandLineOptionsTests[m
+[32m+[m[32m{[m
+[32m+[m[32m    [Fact][m
+[32m+[m[32m    public void ParseReadsMeterCountAndBrokerSettings()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        var options = CommandLineOptions.Parse([m
+[32m+[m[32m        [[m
+[32m+[m[32m            "--meters", "12",[m
+[32m+[m[32m            "--broker-host", "broker.example.test",[m
+[32m+[m[32m            "--broker-port", "1883",[m
+[32m+[m[32m            "--api-key", "test-key"[m
+[32m+[m[32m        ]);[m
+[32m+[m
+[32m+[m[32m        Assert.Equal(12, options.MeterCount);[m
+[32m+[m[32m        Assert.Equal("broker.example.test", options.BrokerHost);[m
+[32m+[m[32m        Assert.Equal(1883, options.BrokerPort);[m
+[32m+[m[32m        Assert.Equal("test-key", options.ApiKey);[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    [Theory][m
+[32m+[m[32m    [InlineData("--meters", "0")][m
+[32m+[m[32m    [InlineData("--meters", "13")][m
+[32m+[m[32m    [InlineData("--broker-port", "0")][m
+[32m+[m[32m    [InlineData("--broker-port", "65536")][m
+[32m+[m[32m    [InlineData("--meters", "many")][m
+[32m+[m[32m    public void ParseRejectsInvalidNumericOptions(string option, string value)[m
+[32m+[m[32m    {[m
+[32m+[m[32m        Assert.ThrowsAny<ArgumentException>(() => CommandLineOptions.Parse([option, value]));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    [Fact][m
+[32m+[m[32m    public void ParseRejectsUnknownAndMissingOptions()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["--unknown"]));[m
+[32m+[m[32m        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["--meters"]));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    [Fact][m
+[32m+[m[32m    public void PerMeterEnvironmentKeyOverridesSharedFallback()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        const string variableName = "SMARTMETER_API_KEY_MTR_0001";[m
+[32m+[m[32m        var originalValue = Environment.GetEnvironmentVariable(variableName);[m
+[32m+[m[32m        try[m
+[32m+[m[32m        {[m
+[32m+[m[32m            Environment.SetEnvironmentVariable(variableName, "meter-specific-key");[m
+[32m+[m[32m            var options = new CommandLineOptions { ApiKey = "shared-fallback" };[m
+[32m+[m
+[32m+[m[32m            Assert.Equal("meter-specific-key", options.GetApiKeyForMeter("MTR-0001"));[m
+[32m+[m[32m            Assert.Equal("shared-fallback", options.GetApiKeyForMeter("MTR-0002"));[m
+[32m+[m[32m        }[m
+[32m+[m[32m        finally[m
+[32m+[m[32m        {[m
+[32m+[m[32m            Environment.SetEnvironmentVariable(variableName, originalValue);[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[1mdiff --git a/tests/SmartMeter.Client.Core.Tests/Runtime/MeterPanelRecoveryTests.cs b/tests/SmartMeter.Client.Core.Tests/Runtime/MeterPanelRecoveryTests.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..ec07113[m
+[1m--- /dev/null[m
+[1m+++ b/tests/SmartMeter.Client.Core.Tests/Runtime/MeterPanelRecoveryTests.cs[m
+[36m@@ -0,0 +1,80 @@[m
+[32m+[m[32musing SmartMeter.Client.Core.Generation;[m
+[32m+[m[32musing SmartMeter.Client.Core.Resilience;[m
+[32m+[m[32musing SmartMeter.Client.Core.Runtime;[m
+[32m+[m[32musing SmartMeter.Client.Core.Tests.Support;[m
+[32m+[m[32musing SmartMeter.Client.Core.Threading;[m
+[32m+[m[32musing SmartMeter.Client.Core.ViewModels;[m
+[32m+[m[32musing Xunit;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Core.Tests.Runtime;[m
+[32m+[m
+[32m+[m[32mpublic class MeterPanelRecoveryTests[m
+[32m+[m[32m{[m
+[32m+[m[32m    [Fact][m
+[32m+[m[32m    public async Task KeepsBillStaleAfterDropUntilReconnectBillArrives()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        var clock = new TestTimeProvider();[m
+[32m+[m[32m        var connection = new FakeMeterConnection();[m
+[32m+[m[32m        var generator = ScriptedReadingGenerator.Create(clock, [15]);[m
+[32m+[m[32m        var runner = MeterRunnerFactory.Create([m
+[32m+[m[32m            MeterFixtures.MeterId,[m
+[32m+[m[32m            connection,[m
+[32m+[m[32m            generator,[m
+[32m+[m[32m            new RetryPolicy(new ScriptedRandom()),[m
+[32m+[m[32m            clock);[m
+[32m+[m[32m        var panel = new MeterPanelViewModel(MeterFixtures.MeterId);[m
+[32m+[m[32m        panel.AttachRunner(runner, new InlineUiDispatcher());[m
+[32m+[m
+[32m+[m[32m        using var cancellation = new CancellationTokenSource();[m
+[32m+[m[32m        var run = runner.RunAsync(cancellation.Token);[m
+[32m+[m[32m        await clock.WaitForPendingTimersAsync();[m
+[32m+[m
+[32m+[m[32m        var originalBill = BillFixtures.SingleRateBill([m
+[32m+[m[32m            MeterFixtures.MeterId,[m
+[32m+[m[32m            1001m,[m
+[32m+[m[32m            TestTimeProvider.DefaultStart);[m
+[32m+[m[32m        connection.PushBill(originalBill);[m
+[32m+[m
+[32m+[m[32m        Assert.Same(originalBill, panel.LatestBill);[m
+[32m+[m[32m        Assert.False(panel.IsStale);[m
+[32m+[m
+[32m+[m[32m        connection.FailNextSend();[m
+[32m+[m[32m        clock.Advance(TimeSpan.FromSeconds(15));[m
+[32m+[m[32m        await Wait.UntilAsync(() => panel.IsStale, "the current bill to be marked stale");[m
+[32m+[m
+[32m+[m[32m        Assert.True(panel.HasBill);[m
+[32m+[m[32m        Assert.Same(originalBill, panel.LatestBill);[m
+[32m+[m
+[32m+[m[32m        await clock.WaitForPendingTimersAsync();[m
+[32m+[m[32m        clock.Advance(TimeSpan.FromSeconds(1));[m
+[32m+[m[32m        await connection.WaitForConnectAttemptsAsync(2);[m
+[32m+[m[32m        await Wait.UntilAsync([m
+[32m+[m[32m            () => runner.State == ConnectionState.Connected,[m
+[32m+[m[32m            "the runner to reconnect");[m
+[32m+[m
+[32m+[m[32m        Assert.True(panel.IsStale);[m
+[32m+[m[32m        Assert.Same(originalBill, panel.LatestBill);[m
+[32m+[m
+[32m+[m[32m        var refreshedBill = BillFixtures.SingleRateBill([m
+[32m+[m[32m            MeterFixtures.MeterId,[m
+[32m+[m[32m            1002m,[m
+[32m+[m[32m            TestTimeProvider.DefaultStart.AddSeconds(16));[m
+[32m+[m[32m        connection.PushBill(refreshedBill);[m
+[32m+[m
+[32m+[m[32m        Assert.Same(refreshedBill, panel.LatestBill);[m
+[32m+[m[32m        Assert.False(panel.IsStale);[m
+[32m+[m[32m        Assert.Equal("Connected", panel.Status);[m
+[32m+[m
+[32m+[m[32m        await cancellation.CancelAsync();[m
+[32m+[m[32m        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private sealed class InlineUiDispatcher : IUiDispatcher[m
+[32m+[m[32m    {[m
+[32m+[m[32m        public void Post(Action action)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            ArgumentNullException.ThrowIfNull(action);[m
+[32m+[m[32m            action();[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[1mdiff --git a/tests/SmartMeter.Client.Core.Tests/Transport/MeterMqttConnectionTests.cs b/tests/SmartMeter.Client.Core.Tests/Transport/MeterMqttConnectionTests.cs[m
+[1mnew file mode 100644[m
+[1mindex 0000000..92958b3[m
+[1m--- /dev/null[m
+[1m+++ b/tests/SmartMeter.Client.Core.Tests/Transport/MeterMqttConnectionTests.cs[m
+[36m@@ -0,0 +1,46 @@[m
+[32m+[m[32musing System.Net;[m
+[32m+[m[32musing System.Net.Sockets;[m
+[32m+[m[32musing SmartMeter.Client.Core.Configuration;[m
+[32m+[m[32musing SmartMeter.Client.Core.Transport;[m
+[32m+[m[32musing Xunit;[m
+[32m+[m
+[32m+[m[32mnamespace SmartMeter.Client.Core.Tests.Transport;[m
+[32m+[m
+[32m+[m[32mpublic class MeterMqttConnectionTests[m
+[32m+[m[32m{[m
+[32m+[m[32m    [Fact][m
+[32m+[m[32m    public async Task UnavailableBrokerIsReportedAsTemporaryTransportFailure()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        var listener = new TcpListener(IPAddress.Loopback, 0);[m
+[32m+[m[32m        listener.Start();[m
+[32m+[m[32m        var port = ((IPEndPoint)listener.LocalEndpoint).Port;[m
+[32m+[m[32m        listener.Stop();[m
+[32m+[m
+[32m+[m[32m        await using var connection = new MeterMqttConnection(new ClientOptions[m
+[32m+[m[32m        {[m
+[32m+[m[32m            BrokerHost = IPAddress.Loopback.ToString(),[m
+[32m+[m[32m            BrokerPort = port,[m
+[32m+[m[32m            MeterId = "MTR-0001",[m
+[32m+[m[32m            ConnectionTimeout = TimeSpan.FromSeconds(2)[m
+[32m+[m[32m        });[m
+[32m+[m
+[32m+[m[32m        await Assert.ThrowsAsync<TemporaryTransportException>([m
+[32m+[m[32m            () => connection.ConnectAsync());[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    [Fact][m
+[32m+[m[32m    public async Task CallerCancellationIsNotConvertedToTransportFailure()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        await using var connection = new MeterMqttConnection(new ClientOptions[m
+[32m+[m[32m        {[m
+[32m+[m[32m            BrokerHost = IPAddress.Loopback.ToString(),[m
+[32m+[m[32m            BrokerPort = 5061,[m
+[32m+[m[32m            MeterId = "MTR-0001"[m
+[32m+[m[32m        });[m
+[32m+[m[32m        using var cancellation = new CancellationTokenSource();[m
+[32m+[m[32m        await cancellation.CancelAsync();[m
+[32m+[m
+[32m+[m[32m        await Assert.ThrowsAnyAsync<OperationCanceledException>([m
+[32m+[m[32m            () => connection.ConnectAsync(cancellation.Token));[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[1mdiff --git a/tests/SmartMeter.Client.Core.Tests/ViewModels/DashboardViewModelTests.cs b/tests/SmartMeter.Client.Core.Tests/ViewModels/DashboardViewModelTests.cs[m
+[1mindex 3c147e3..10f0922 100644[m
+[1m--- a/tests/SmartMeter.Client.Core.Tests/ViewModels/DashboardViewModelTests.cs[m
+[1m+++ b/tests/SmartMeter.Client.Core.Tests/ViewModels/DashboardViewModelTests.cs[m
+[36m@@ -6,6 +6,20 @@[m [mnamespace SmartMeter.Client.Core.Tests.ViewModels;[m
+ [m
+ public class DashboardViewModelTests[m
+ {[m
+[32m+[m[32m    [Fact][m
+[32m+[m[32m    public void DashboardCanHoldTwelveDistinctMeterPanels()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        var dashboard = new DashboardViewModel();[m
+[32m+[m
+[32m+[m[32m        for (var number = 1; number <= 12; number++)[m
+[32m+[m[32m        {[m
+[32m+[m[32m            dashboard.AddMeter($"MTR-{number:0000}");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        Assert.Equal(12, dashboard.Meters.Count);[m
+[32m+[m[32m        Assert.Equal(12, dashboard.Meters.Select(meter => meter.MeterId).Distinct().Count());[m
+[32m+[m[32m    }[m
+[32m+[m
+     [Fact][m
+     public void ApplyBillUpdatesTheMatchingMeter()[m
+     {[m
+[36m@@ -34,6 +48,49 @@[m [mpublic class DashboardViewModelTests[m
+         Assert.Equal("Stale bill", meter.Status);[m
+     }[m
+ [m
+[32m+[m[32m    [Fact][m
+[32m+[m[32m    public void MeterPanelExposesP4BillDisplayValuesWithoutChangingPenceAmounts()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        var panel = new MeterPanelViewModel("MTR-0001");[m
+[32m+[m[32m        var bill = CreateBill("MTR-0001") with[m
+[32m+[m[32m        {[m
+[32m+[m[32m            Bands =[m
+[32m+[m[32m            [[m
+[32m+[m[32m                new BillBandPayload[m
+[32m+[m[32m                {[m
+[32m+[m[32m                    DisplayName = "Day",[m
+[32m+[m[32m                    Window = "07:00-24:00",[m
+[32m+[m[32m                    PricePencePerKwh = 24m,[m
+[32m+[m[32m                    PeriodKwh = 1.25m,[m
+[32m+[m[32m                    EnergyPence = 30m[m
+[32m+[m[32m                }[m
+[32m+[m[32m            ][m
+[32m+[m[32m        };[m
+[32m+[m
+[32m+[m[32m        Assert.True(panel.IsEmpty);[m
+[32m+[m[32m        Assert.Equal("Waiting for first bill", panel.EmptyState);[m
+[32m+[m
+[32m+[m[32m        panel.ApplyBill(bill);[m
+[32m+[m
+[32m+[m[32m        Assert.False(panel.IsEmpty);[m
+[32m+[m[32m        Assert.Equal("Current", panel.BillFreshness);[m
+[32m+[m[32m        Assert.Equal("1.25 kWh", panel.UsageDisplay);[m
+[32m+[m[32m        Assert.NotEmpty(panel.PeriodDisplay);[m
+[32m+[m[32m        Assert.Equal("£0.30", panel.EnergyCostDisplay);[m
+[32m+[m[32m        Assert.Equal("£0.50", panel.StandingChargeDisplay);[m
+[32m+[m[32m        Assert.Equal("£0.80", panel.NetAmountDisplay);[m
+[32m+[m[32m        Assert.Equal("£0.04", panel.VatDisplay);[m
+[32m+[m[32m        Assert.Equal("£0.84", panel.GrossTotalDisplay);[m
+[32m+[m[32m        Assert.Equal(80m, panel.LatestBill!.NetAmountPence);[m
+[32m+[m[32m        Assert.Equal(84m, panel.LatestBill.AmountDue);[m
+[32m+[m
+[32m+[m[32m        var band = Assert.Single(panel.BillBands);[m
+[32m+[m[32m        Assert.Equal("Day", band.DisplayName);[m
+[32m+[m[32m        Assert.Equal("1.25 kWh", band.Usage);[m
+[32m+[m[32m        Assert.Equal("£0.24 / kWh", band.UnitRate);[m
+[32m+[m[32m        Assert.Equal("£0.30", band.EnergyCost);[m
+[32m+[m[32m    }[m
+[32m+[m
+     [Fact][m
+     public void AddAlertKeepsTheAlertInTheFeed()[m
+     {[m

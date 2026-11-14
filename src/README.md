@@ -33,16 +33,16 @@ map.
 | `Server/Alerts/` | the grid monitor that spots a cluster of meters going dark | #26 |
 | `Server/` (root) | `Program.cs` and `ServerComposition.cs` — the composition root | #10 |
 | `Client.Core/Transport/` | the MQTT connection the simulated meter uses | #11 |
-| `Client.Core/Generation/` | the meter runner and the reading generator | #15 |
+| `Client.Core/Generation/` | The reading draft and simulated reading generator | #15 |
 | `Client.Core/Resilience/` | `RetryPolicy`, the connection state machine | #7 |
-| `Client.Core/Runtime/` | the host that starts and stops the meters | #23 |
-| `Client.Core/ViewModels/` | the dashboard and bill view models | #19 |
+| `Client.Core/Runtime/` | `MeterRunner`, its factory and interface, and the connection lifecycle | #15, #23 |
+| `Client.Core/ViewModels/` | The meter panel, dashboard and alert-feed models | #19 |
 | `Client.Core/Configuration/` | where the client reads its broker address from | #19 |
 | `Client.Core/Threading/` | the abstraction that lets view models be tested with no UI thread | #23 |
-| `Client/Composition/` | the composition root for the app | #23 |
-| `Client/Startup/` | the boot sequence | #23 |
+| `Client/Composition/` | `ClientHost` — creates one MQTT connection and runner per meter | #23 |
+| `Client/Startup/` | the boot sequence and `--meters` / broker command-line options | #23 |
 | `Client/Threading/` | the Avalonia implementation of `Client.Core/Threading/` | #23 |
-| `Client/Views/` | `MainWindow`, the dashboard and bill panels | #19, #23 |
+| `Client/Views/` | `MainWindow` and the reusable meter bill panel | #19, #23 |
 
 ## The one rule
 
@@ -65,3 +65,8 @@ finished in order.
 The compiler enforces this for free — if the server project is not in the client's reference list, the
 client physically cannot call it. That is why the folder layout *is* the architecture, and why it is worth
 getting right in week one.
+
+Run the client with `dotnet run --project src/SmartMeter.Client -- --meters 12`. Broker defaults are in
+`src/SmartMeter.Client/appsettings.json`; `--broker-host`, `--broker-port` and `--api-key` override them.
+For distinct meter credentials, set `SMARTMETER_API_KEY_MTR_0001` through
+`SMARTMETER_API_KEY_MTR_0012`; a per-meter environment value takes precedence over `--api-key`.

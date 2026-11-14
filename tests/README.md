@@ -8,7 +8,7 @@ Three empty test projects. **`docs/team-plan.md` §8 is the authority**; if this
 | Project | What it proves | Support folder |
 |---|---|---|
 | `SmartMeter.Server.Tests/` | The billing rules are right and the server's own classes behave: validation outcomes, tariff maths, the meter actor, the grid alert path. No network, no broker. | `Support/` — R4 only |
-| `SmartMeter.Client.Core.Tests/` | The client's logic works with no window and no broker: the connection state machine, the retry policy, reading generation, the bill view model. | `Support/` — R4 only |
+| `SmartMeter.Client.Core.Tests/` | The client's logic works with no window and no broker: the connection state machine, retry policy, reading generation, meter runner, stale-bill recovery and panel view model. | `Support/` — R4 only |
 | `SmartMeter.Integration.Tests/` | The whole journey works end to end: a real broker on a test port, a simulated meter dialling in, a reading routed, a bill pushed back. Slower, and the one that catches wiring mistakes. | every file is R4's |
 
 ## Two rules that are easy to get wrong

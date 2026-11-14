@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:corevm="using:SmartMeter.Client.Core.ViewModels"
+             x:Class="SmartMeter.Client.Views.MeterPanelView"
+             x:DataType="corevm:MeterPanelViewModel">
+    <Border Width="350" Margin="8" Padding="16" CornerRadius="8"
+            BorderBrush="Gray" BorderThickness="1">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{Binding MeterId}" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Status}" />
+            <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                       Foreground="Red" TextWrapping="Wrap" />
+            <StackPanel Spacing="2">
+                <TextBlock Text="{Binding CurrentPowerWatts, StringFormat='Current demand: {0} W'}" />
+                <ProgressBar Minimum="0" Maximum="100"
+                             Value="{Binding CurrentPowerWatts, Converter={StaticResource DemandBarConverter}}" />
+            </StackPanel>
+            <TextBlock Text="{Binding BillFreshness}" IsVisible="{Binding HasBill}" />
+            <TextBlock Text="{Binding EmptyState}" IsVisible="{Binding IsEmpty}" />
+            <StackPanel IsVisible="{Binding HasBill}" Spacing="6">
+                <TextBlock Text="{Binding LatestBill.TariffPlanId, StringFormat='Tariff: {0}'}" />
+                <TextBlock Text="{Binding PeriodDisplay, StringFormat='Period: {0}'}" />
+                <TextBlock Text="{Binding UsageDisplay, StringFormat='Usage: {0}'}" />
+                <TextBlock Text="{Binding EnergyCostDisplay, StringFormat='Energy: {0}'}" />
+                <TextBlock Text="{Binding StandingChargeDisplay, StringFormat='Standing charge: {0}'}" />
+                <TextBlock Text="{Binding NetAmountDisplay, StringFormat='Net: {0}'}" />
+                <TextBlock Text="{Binding VatDisplay, StringFormat='VAT: {0}'}" />
+                <ItemsControl ItemsSource="{Binding BillBands}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="corevm:BillBandViewModel">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding DisplayName, StringFormat='Band: {0}'}" />
+                                <TextBlock Text="{Binding Window, StringFormat='Window: {0}'}" />
+                                <TextBlock Text="{Binding Usage, StringFormat='Band usage: {0}'}" />
+                                <TextBlock Text="{Binding UnitRate, StringFormat='Rate: {0}'}" />
+                                <TextBlock Text="{Binding EnergyCost, StringFormat='Band energy: {0}'}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding GrossTotalDisplay, StringFormat='Gross total: {0}'}"
+                           FontSize="20" FontWeight="Bold" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -7,6 +7,20 @@ namespace SmartMeter.Client.Core.Tests.ViewModels;
 public class DashboardViewModelTests
 {
     [Fact]
+    public void DashboardCanHoldTwelveDistinctMeterPanels()
+    {
+        var dashboard = new DashboardViewModel();
+
+        for (var number = 1; number <= 12; number++)
+        {
+            dashboard.AddMeter($"MTR-{number:0000}");
+        }
+
+        Assert.Equal(12, dashboard.Meters.Count);
+        Assert.Equal(12, dashboard.Meters.Select(meter => meter.MeterId).Distinct().Count());
+    }
+
+    [Fact]
     public void ApplyBillUpdatesTheMatchingMeter()
     {
         var dashboard = new DashboardViewModel();
@@ -32,6 +46,49 @@ public class DashboardViewModelTests
         Assert.True(meter.HasBill);
         Assert.True(meter.IsStale);
         Assert.Equal("Stale bill", meter.Status);
+    }
+
+    [Fact]
+    public void MeterPanelExposesP4BillDisplayValuesWithoutChangingPenceAmounts()
+    {
+        var panel = new MeterPanelViewModel("MTR-0001");
+        var bill = CreateBill("MTR-0001") with
+        {
+            Bands =
+            [
+                new BillBandPayload
+                {
+                    DisplayName = "Day",
+                    Window = "07:00-24:00",
+                    PricePencePerKwh = 24m,
+                    PeriodKwh = 1.25m,
+                    EnergyPence = 30m
+                }
+            ]
+        };
+
+        Assert.True(panel.IsEmpty);
+        Assert.Equal("Waiting for first bill", panel.EmptyState);
+
+        panel.ApplyBill(bill);
+
+        Assert.False(panel.IsEmpty);
+        Assert.Equal("Current", panel.BillFreshness);
+        Assert.Equal("1.25 kWh", panel.UsageDisplay);
+        Assert.NotEmpty(panel.PeriodDisplay);
+        Assert.Equal("£0.30", panel.EnergyCostDisplay);
+        Assert.Equal("£0.50", panel.StandingChargeDisplay);
+        Assert.Equal("£0.80", panel.NetAmountDisplay);
+        Assert.Equal("£0.04", panel.VatDisplay);
+        Assert.Equal("£0.84", panel.GrossTotalDisplay);
+        Assert.Equal(80m, panel.LatestBill!.NetAmountPence);
+        Assert.Equal(84m, panel.LatestBill.AmountDue);
+
+        var band = Assert.Single(panel.BillBands);
+        Assert.Equal("Day", band.DisplayName);
+        Assert.Equal("1.25 kWh", band.Usage);
+        Assert.Equal("£0.24 / kWh", band.UnitRate);
+        Assert.Equal("£0.30", band.EnergyCost);
     }
 
     [Fact]
