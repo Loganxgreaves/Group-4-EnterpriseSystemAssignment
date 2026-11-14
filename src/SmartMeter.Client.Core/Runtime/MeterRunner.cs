@@ -2,10 +2,11 @@ using SmartMeter.Client.Core.Generation;
 using SmartMeter.Client.Core.Resilience;
 using SmartMeter.Client.Core.Transport;
 using Microsoft.Extensions.Logging;
+using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.Runtime;
 
-public sealed class MeterRunner
+public sealed class MeterRunner : IMeterRunner
 {
     private readonly string _meterId;
     private readonly IMeterConnection _connection;
@@ -32,9 +33,18 @@ public sealed class MeterRunner
         _retryPolicy = retryPolicy ?? new RetryPolicy();
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger;
+        _connection.BillReceived += OnBillReceived;
     }
 
     public ConnectionStateMachine StateMachine { get; } = new();
+
+    public event Action<ConnectionState>? StateChanged;
+    public event Action<BillPayload>? BillReceived;
+    public event Action<string>? ErrorOccurred;
+    public event Action<MeterReadingDraft>? ReadingSubmitted;
+
+    public string MeterId => _meterId;
+    public ConnectionState State => StateMachine.State;
 
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
@@ -51,14 +61,15 @@ public sealed class MeterRunner
                 var connected = false;
                 try
                 {
-                    StateMachine.StartConnecting();
+                    Transition(StateMachine.StartConnecting);
                     await _connection.ConnectAsync(cancellationToken);
                     connected = true;
-                    StateMachine.ConnectionSucceeded();
+                    Transition(StateMachine.ConnectionSucceeded);
 
                     await foreach (var reading in _readingGenerator.GenerateReadingsAsync(_meterId, cancellationToken))
                     {
                         await _connection.SendReadingAsync(reading, cancellationToken);
+                        ReadingSubmitted?.Invoke(reading);
                         attemptNumber = 0;
                     }
 
@@ -67,6 +78,7 @@ public sealed class MeterRunner
                 catch (PermanentConnectionRefusedException)
                 {
                     const string message = "The broker permanently refused meter";
+                    ErrorOccurred?.Invoke($"The broker permanently refused meter '{_meterId}'. Check the meter credentials.");
                     if (_logger is null)
                     {
                         Console.Error.WriteLine($"{message} '{_meterId}'; the client will not retry.");
@@ -80,6 +92,7 @@ public sealed class MeterRunner
                 }
                 catch (TemporaryTransportException exception)
                 {
+                    ErrorOccurred?.Invoke(exception.Message);
                     if (_logger is null)
                     {
                         Console.Error.WriteLine(
@@ -97,12 +110,12 @@ public sealed class MeterRunner
 
                     if (StateMachine.State == ConnectionState.Connecting)
                     {
-                        StateMachine.ConnectionFailed();
+                        Transition(StateMachine.ConnectionFailed);
                     }
                     else if (StateMachine.State == ConnectionState.Connected)
                     {
-                        StateMachine.ConnectionDegraded();
-                        StateMachine.ConnectionFailed();
+                        Transition(StateMachine.ConnectionDegraded);
+                        Transition(StateMachine.ConnectionFailed);
                     }
                 }
                 finally
@@ -118,7 +131,7 @@ public sealed class MeterRunner
                     {
                         if (StateMachine.State != ConnectionState.Disconnected)
                         {
-                            StateMachine.ConnectionDisconnected();
+                            Transition(StateMachine.ConnectionDisconnected);
                         }
                     }
                 }
@@ -136,5 +149,16 @@ public sealed class MeterRunner
         {
             Volatile.Write(ref _isRunning, 0);
         }
+    }
+
+    private void Transition(Action transition)
+    {
+        transition();
+        StateChanged?.Invoke(StateMachine.State);
+    }
+
+    private void OnBillReceived(BillPayload bill)
+    {
+        BillReceived?.Invoke(bill);
     }
 }

@@ -99,6 +99,13 @@ public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
             await DisconnectAfterFailedSetupAsync();
             throw;
         }
+        catch (OperationCanceledException exception)
+        {
+            await DisconnectAfterFailedSetupAsync();
+            throw new TemporaryTransportException(
+                $"Connection to broker '{_options.BrokerHost}:{_options.BrokerPort}' was interrupted.",
+                exception);
+        }
         catch (MqttCommunicationException exception)
         {
             await DisconnectAfterFailedSetupAsync();
@@ -165,6 +172,10 @@ public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException exception)
+        {
+            throw new TemporaryTransportException("Publishing the meter reading was interrupted.", exception);
         }
         catch (MqttCommunicationException exception)
         {

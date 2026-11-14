@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using SmartMeter.Client.Core.Runtime;
+using SmartMeter.Client.Core.Threading;
 using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.ViewModels;
@@ -18,9 +20,18 @@ public partial class DashboardViewModel : ObservableObject
         Alerts = [];
     }
 
-    public MeterPanelViewModel AddMeter(string meterId)
+    public MeterPanelViewModel AddMeter(
+        string meterId,
+        IMeterRunner? runner = null,
+        IUiDispatcher? dispatcher = null)
     {
         var meter = new MeterPanelViewModel(meterId);
+        if (runner is not null)
+        {
+            ArgumentNullException.ThrowIfNull(dispatcher);
+            meter.AttachRunner(runner, dispatcher);
+        }
+
         Meters.Add(meter);
         return meter;
     }
