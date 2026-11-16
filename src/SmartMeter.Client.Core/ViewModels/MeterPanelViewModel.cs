@@ -23,6 +23,9 @@ public partial class MeterPanelViewModel : ObservableObject
     private bool _isStale;
 
     [ObservableProperty]
+    private bool _isDegraded;
+
+    [ObservableProperty]
     private string _status = "Waiting for connection";
 
     [ObservableProperty]
@@ -99,6 +102,7 @@ public partial class MeterPanelViewModel : ObservableObject
         LatestBill = bill;
         HasBill = true;
         IsStale = false;
+        IsDegraded = false;
         ErrorMessage = null;
         Status = "Connected";
     }
@@ -154,10 +158,12 @@ public partial class MeterPanelViewModel : ObservableObject
                 Status = IsStale ? "Reconnecting; last bill is out of date" : "Connecting";
                 break;
             case ConnectionState.Connected:
+                IsDegraded = false;
                 ErrorMessage = null;
                 Status = IsStale ? "Connected; waiting for an updated bill" : "Connected";
                 break;
             case ConnectionState.Degraded:
+                IsDegraded = true;
                 if (HasBill)
                 {
                     MarkStale();

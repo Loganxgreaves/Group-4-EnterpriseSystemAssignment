@@ -101,6 +101,11 @@ public class ReadingGeneratorTests
             add { }
             remove { }
         }
+        public event Action<SmartMeter.Contracts.Messages.GridAlertPayload>? GridAlertReceived
+        {
+            add { }
+            remove { }
+        }
 
         public Task ConnectAsync(CancellationToken cancellationToken = default)
         {

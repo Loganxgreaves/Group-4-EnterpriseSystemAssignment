@@ -73,6 +73,11 @@ public class MeterRunnerTests
             add { }
             remove { }
         }
+        public event Action<SmartMeter.Contracts.Messages.GridAlertPayload>? GridAlertReceived
+        {
+            add { }
+            remove { }
+        }
         public int ConnectCount { get; private set; }
         public int DisconnectCount { get; private set; }
         public Task SecondConnection => _secondConnection.Task;

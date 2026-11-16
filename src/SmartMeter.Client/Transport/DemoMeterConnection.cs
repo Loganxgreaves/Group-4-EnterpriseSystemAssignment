@@ -9,6 +9,11 @@ public sealed class DemoMeterConnection : IMeterConnection
     private bool _isConnected;
 
     public event Action<BillPayload>? BillReceived;
+    public event Action<GridAlertPayload>? GridAlertReceived
+    {
+        add { }
+        remove { }
+    }
 
     public Task ConnectAsync(CancellationToken cancellationToken = default)
     {

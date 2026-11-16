@@ -7,6 +7,7 @@ public interface IMeterRunner
 {
     event Action<ConnectionState>? StateChanged;
     event Action<BillPayload>? BillReceived;
+    event Action<GridAlertPayload>? GridAlertReceived;
     event Action<string>? ErrorOccurred;
     event Action<MeterReadingDraft>? ReadingSubmitted;
 
