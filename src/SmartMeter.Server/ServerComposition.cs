@@ -4,8 +4,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MQTTnet.Server;
 using SmartMeter.Server.Configuration;
+using SmartMeter.Server.Domain;
 using SmartMeter.Server.Messaging;
 using SmartMeter.Server.Security;
+using SmartMeter.Server.Storage;
 using SmartMeter.Server.Transport;
 
 namespace SmartMeter.Server;
@@ -16,17 +18,20 @@ namespace SmartMeter.Server;
 public sealed class ServerComposition : IHostedService, IAsyncDisposable
 {
     private readonly MeterBrokerHost _broker;
+    private readonly IMeterRepository? _meters;
     private readonly ILogger<ServerComposition> _logger;
 
     private ServerComposition(
         MeterBrokerHost broker,
         ServerConfiguration configuration,
         MeterSessionTracker sessions,
+        IMeterRepository? meters,
         ILogger<ServerComposition> logger)
     {
         _broker = broker;
         Configuration = configuration;
         Sessions = sessions;
+        _meters = meters;
         _logger = logger;
     }
 
@@ -43,7 +48,14 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
     public static ServerComposition Create(
         ServerConfiguration configuration,
         IEnumerable<IInboundHandler> handlers,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory) =>
+        Create(configuration, _ => handlers, loggerFactory);
+
+    public static ServerComposition Create(
+        ServerConfiguration configuration,
+        Func<IMeterPublisher, IEnumerable<IInboundHandler>> handlers,
+        ILoggerFactory loggerFactory,
+        IMeterRepository? meters = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(handlers);
@@ -72,7 +84,7 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
             loggerFactory.CreateLogger<MqttMessagePublisher>());
 
         var router = new TopicRouter(
-            handlers,
+            handlers(publisher),
             publisher,
             loggerFactory.CreateLogger<TopicRouter>());
 
@@ -91,11 +103,24 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
             broker,
             configuration,
             sessions,
+            meters,
             loggerFactory.CreateLogger<ServerComposition>());
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (_meters is not null)
+        {
+            // Temporary!! the credentials file is the only place a meter exists today. #17's
+            // seed data replaces this with meters, prior readings and tariffs.
+            foreach (var credential in Configuration.Meters)
+            {
+                await _meters.SaveAsync(
+                    new Meter(credential.MeterId, credential.TariffPlanId),
+                    cancellationToken);
+            }
+        }
+
         await _broker.StartAsync(cancellationToken);
 
         _logger.LogInformation(

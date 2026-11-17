@@ -38,7 +38,7 @@ public sealed class MeterBrokerHostTests : IAsyncLifetime
     {
         using var client = await ConnectAsync("MTR-0001", "demo-key-0001");
 
-        Assert.True(_composition.Sessions.IsConnected("MTR-0001"));
+        Assert.True(await WaitUntilAsync(() => _composition.Sessions.IsConnected("MTR-0001")));
         Assert.Equal(1, _composition.Sessions.ConnectedCount);
     }
 
@@ -113,8 +113,24 @@ public sealed class MeterBrokerHostTests : IAsyncLifetime
         using var second = await ConnectAsync("MTR-0001", "demo-key-0001");
         await Task.Delay(500);
 
-        Assert.True(_composition.Sessions.IsConnected("MTR-0001"));
+        Assert.True(await WaitUntilAsync(() => _composition.Sessions.IsConnected("MTR-0001")));
         Assert.Equal(1, _composition.Sessions.ConnectedCount);
+    }
+
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            if (condition())
+            {
+                return true;
+            }
+
+            await Task.Delay(20);
+        }
+
+        return condition();
     }
 
     private static int GetFreePort()

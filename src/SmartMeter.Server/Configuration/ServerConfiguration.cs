@@ -46,6 +46,11 @@ public sealed record ServerConfiguration
                 throw new InvalidOperationException($"No meter '{meters[i].MeterId}' found in configuration.");
             }
 
+            if (string.IsNullOrWhiteSpace(meters[i].TariffPlanId))
+            {
+                throw new InvalidOperationException($"Meters[{i}].TariffPlanId is missing.");
+            }
+
         }
         //Check Salt is in correct format
         for (var i = 0; i < meters.Count; i++)
