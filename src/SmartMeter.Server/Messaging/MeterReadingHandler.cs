@@ -50,9 +50,24 @@ public sealed class MeterReadingHandler(IMeterPublisher publisher,
                 ct);
             return;
         }
-        var previousReading = await _readings.GetLatestAsync(context.MeterId, ct);
+        var storedReadings = await _readings.GetByMeterAsync(context.MeterId, ct);
 
-        if (previousReading is null)
+        // A meter that retries after a lost acknowledgement must not be billed twice.
+        if (storedReadings.Any(stored => stored.Sequence == reading.Sequence))
+        {
+            var existingBill = await _outcomes.GetLatestBillAsync(context.MeterId, ct);
+            if (existingBill is not null)
+            {
+                await _publisher.PublishBillAsync(
+                    context.MeterId,
+                    BillPayloadMapper.ToBillPayload(existingBill),
+                    ct);
+            }
+
+            return;
+        }
+
+        if (storedReadings.Count == 0)
         {
             await _readings.SaveAsync(reading, ct);
             await _outcomes.SaveAsync(new ReadingOutcome()
@@ -65,7 +80,7 @@ public sealed class MeterReadingHandler(IMeterPublisher publisher,
             return;
         }
 
-        var bill = _billing.CreateBill(meter, previousReading, reading);
+        var bill = _billing.CreateBill(meter, storedReadings[^1], reading);
         await  _readings.SaveAsync(reading, ct);
         await _outcomes.SaveAsync(new ReadingOutcome
         {
