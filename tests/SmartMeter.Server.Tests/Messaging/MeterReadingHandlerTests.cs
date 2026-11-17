@@ -47,7 +47,8 @@ public class MeterReadingHandlerTests
                 payload.AmountDue == 763.61m),
             Arg.Any<CancellationToken>());
 
-        await _publisher.DidNotReceiveWithAnyArgs().PublishErrorAsync(default!, default!, default);
+        await _publisher.DidNotReceiveWithAnyArgs().PublishErrorAsync(
+            Arg.Any<string>(), Arg.Any<ErrorPayload>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -79,9 +80,12 @@ public class MeterReadingHandlerTests
 
         await _handler.HandleAsync(Context(), ReadingJson(1, 100m, Start), CancellationToken.None);
 
-        _billing.DidNotReceiveWithAnyArgs().CreateBill(default!, default!, default);
-        await _publisher.DidNotReceiveWithAnyArgs().PublishBillAsync(default!, default!, default);
-        await _publisher.DidNotReceiveWithAnyArgs().PublishErrorAsync(default!, default!, default);
+        _billing.DidNotReceiveWithAnyArgs().CreateBill(
+            Arg.Any<Meter>(), Arg.Any<MeterReading>(), Arg.Any<MeterReading>());
+        await _publisher.DidNotReceiveWithAnyArgs().PublishBillAsync(
+            Arg.Any<string>(), Arg.Any<BillPayload>(), Arg.Any<CancellationToken>());
+        await _publisher.DidNotReceiveWithAnyArgs().PublishErrorAsync(
+            Arg.Any<string>(), Arg.Any<ErrorPayload>(), Arg.Any<CancellationToken>());
 
         var readings = await _store.GetByMeterAsync(MeterId);
         Assert.Single(readings);
@@ -104,7 +108,8 @@ public class MeterReadingHandlerTests
             Arg.Is<ErrorPayload>(error => error.Code == ErrorCodes.MalformedMessage),
             Arg.Any<CancellationToken>());
 
-        await _publisher.DidNotReceiveWithAnyArgs().PublishBillAsync(default!, default!, default);
+        await _publisher.DidNotReceiveWithAnyArgs().PublishBillAsync(
+            Arg.Any<string>(), Arg.Any<BillPayload>(), Arg.Any<CancellationToken>());
         Assert.Empty(await _store.GetByMeterAsync(MeterId));
     }
 
