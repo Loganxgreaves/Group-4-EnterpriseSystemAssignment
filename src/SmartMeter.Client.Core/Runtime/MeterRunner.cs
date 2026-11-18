@@ -34,12 +34,14 @@ public sealed class MeterRunner : IMeterRunner
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger;
         _connection.BillReceived += OnBillReceived;
+        _connection.GridAlertReceived += OnGridAlertReceived;
     }
 
     public ConnectionStateMachine StateMachine { get; } = new();
 
     public event Action<ConnectionState>? StateChanged;
     public event Action<BillPayload>? BillReceived;
+    public event Action<GridAlertPayload>? GridAlertReceived;
     public event Action<string>? ErrorOccurred;
     public event Action<MeterReadingDraft>? ReadingSubmitted;
 
@@ -160,5 +162,10 @@ public sealed class MeterRunner : IMeterRunner
     private void OnBillReceived(BillPayload bill)
     {
         BillReceived?.Invoke(bill);
+    }
+
+    private void OnGridAlertReceived(GridAlertPayload alert)
+    {
+        GridAlertReceived?.Invoke(alert);
     }
 }

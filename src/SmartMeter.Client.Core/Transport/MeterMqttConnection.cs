@@ -77,6 +77,11 @@ public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
                     .WithTopicFilter(billTopic, MqttQualityOfServiceLevel.AtLeastOnce)
                     .Build(),
                 cancellationToken);
+            await _client.SubscribeAsync(
+                new MqttClientSubscribeOptionsBuilder()
+                    .WithTopicFilter(MeterTopics.GridAlert, MqttQualityOfServiceLevel.AtLeastOnce)
+                    .Build(),
+                cancellationToken);
 
             var billRequest = new BillGet();
             await PublishJsonAsync(
@@ -225,6 +230,22 @@ public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
 
     private Task OnApplicationMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs eventArgs)
     {
+        if (string.Equals(eventArgs.ApplicationMessage.Topic, MeterTopics.GridAlert, StringComparison.Ordinal))
+        {
+            var alertJson = Encoding.UTF8.GetString(eventArgs.ApplicationMessage.Payload.ToArray());
+            if (MeterJson.TryDeserialize<GridAlertPayload>(alertJson, out var alert) &&
+                alert is not null)
+            {
+                GridAlertReceived?.Invoke(alert);
+            }
+            else
+            {
+                Console.Error.WriteLine("Ignored invalid grid alert message.");
+            }
+
+            return Task.CompletedTask;
+        }
+
         if (!string.Equals(
                 eventArgs.ApplicationMessage.Topic,
                 MeterTopics.GetStringForBillingByMeterId(_options.MeterId),
@@ -247,4 +268,6 @@ public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
 
         return Task.CompletedTask;
     }
+
+    public event Action<GridAlertPayload>? GridAlertReceived;
 }

@@ -29,6 +29,7 @@ public sealed class FakeMeterConnection : IMeterConnection
     private bool _isConnected;
 
     public event Action<BillPayload>? BillReceived;
+    public event Action<GridAlertPayload>? GridAlertReceived;
 
     // Used once the planned outcomes have run out.
     public FakeConnectOutcome DefaultConnectOutcome { get; set; } = FakeConnectOutcome.Succeed;
@@ -85,6 +86,11 @@ public sealed class FakeMeterConnection : IMeterConnection
     public void PushBill(BillPayload bill)
     {
         BillReceived?.Invoke(bill);
+    }
+
+    public void PushGridAlert(GridAlertPayload alert)
+    {
+        GridAlertReceived?.Invoke(alert);
     }
 
     public Task ConnectAsync(CancellationToken cancellationToken = default)

@@ -13,10 +13,28 @@
         Width="1200" Height="850">
 
     <Border Padding="32" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <Grid MinWidth="320" RowDefinitions="Auto,Auto,*">
+        <Grid MinWidth="320" RowDefinitions="Auto,Auto,Auto,*">
             <TextBlock Grid.Row="0" Text="Smart meter dashboard" FontSize="26" FontWeight="Bold" />
             <TextBlock Grid.Row="1" Text="{Binding Status}" Margin="0,8" />
-            <ScrollViewer Grid.Row="2">
+            <Border Grid.Row="2" Margin="0,8" Padding="12" CornerRadius="6"
+                    BorderBrush="Gray" BorderThickness="1">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Grid alerts" FontSize="18" FontWeight="SemiBold" />
+                    <ScrollViewer MaxHeight="120">
+                        <ItemsControl ItemsSource="{Binding Dashboard.Alerts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="corevm:GridAlertEntry">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding Severity}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Row="3">
                 <ItemsControl ItemsSource="{Binding Dashboard.Meters}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

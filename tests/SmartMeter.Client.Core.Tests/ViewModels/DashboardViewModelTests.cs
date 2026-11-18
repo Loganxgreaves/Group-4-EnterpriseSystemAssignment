@@ -1,4 +1,7 @@
 using SmartMeter.Client.Core.ViewModels;
+using SmartMeter.Client.Core.Runtime;
+using SmartMeter.Client.Core.Tests.Support;
+using SmartMeter.Client.Core.Threading;
 using SmartMeter.Contracts.Messages;
 using Xunit;
 
@@ -111,6 +114,56 @@ public class DashboardViewModelTests
         Assert.Equal("Demand spike detected", alert.Message);
     }
 
+    [Fact]
+    public void RunnerAlertsAppearNewestFirstAndAreDeduplicatedAcrossConnections()
+    {
+        var dashboard = new DashboardViewModel();
+        var firstConnection = new FakeMeterConnection();
+        var secondConnection = new FakeMeterConnection();
+        var firstRunner = MeterRunnerFactory.Create("MTR-0001", firstConnection);
+        var secondRunner = MeterRunnerFactory.Create("MTR-0002", secondConnection);
+        var dispatcher = new InlineUiDispatcher();
+        dashboard.AddMeter("MTR-0001", firstRunner, dispatcher);
+        dashboard.AddMeter("MTR-0002", secondRunner, dispatcher);
+        var earlier = new GridAlertPayload
+        {
+            AlertId = "alert-1",
+            Severity = AlertSeverity.Warning,
+            Message = "Earlier alert",
+            RaisedAtUtc = DateTimeOffset.UtcNow
+        };
+        var later = earlier with { AlertId = "alert-2", Message = "Later alert" };
+
+        firstConnection.PushGridAlert(earlier);
+        firstConnection.PushGridAlert(later);
+        secondConnection.PushGridAlert(earlier);
+
+        Assert.Equal(2, dashboard.Alerts.Count);
+        Assert.Equal("alert-2", dashboard.Alerts[0].AlertId);
+        Assert.Equal("alert-1", dashboard.Alerts[1].AlertId);
+    }
+
+    [Fact]
+    public void AlertFeedRetainsOnlyTheMostRecentFiftyAlerts()
+    {
+        var dashboard = new DashboardViewModel();
+
+        for (var number = 0; number < 51; number++)
+        {
+            dashboard.AddAlert(new GridAlertPayload
+            {
+                AlertId = $"alert-{number}",
+                Severity = AlertSeverity.Warning,
+                Message = $"Alert {number}",
+                RaisedAtUtc = DateTimeOffset.UtcNow.AddSeconds(number)
+            });
+        }
+
+        Assert.Equal(50, dashboard.Alerts.Count);
+        Assert.Equal("alert-50", dashboard.Alerts[0].AlertId);
+        Assert.Equal("alert-1", dashboard.Alerts[^1].AlertId);
+    }
+
     private static BillPayload CreateBill(string meterId) => new()
     {
         MeterId = meterId,
@@ -130,4 +183,13 @@ public class DashboardViewModelTests
         PeriodStartUtc = DateTimeOffset.UtcNow.AddDays(-1),
         GeneratedAtUtc = DateTimeOffset.UtcNow
     };
+
+    private sealed class InlineUiDispatcher : IUiDispatcher
+    {
+        public void Post(Action action)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+            action();
+        }
+    }
 }

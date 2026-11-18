@@ -6,6 +6,7 @@ namespace SmartMeter.Client.Core.Transport;
 public interface IMeterConnection
 {
     event Action<BillPayload>? BillReceived;
+    event Action<GridAlertPayload>? GridAlertReceived;
 
     Task ConnectAsync(CancellationToken cancellationToken = default);
     Task DisconnectAsync(CancellationToken cancellationToken = default);

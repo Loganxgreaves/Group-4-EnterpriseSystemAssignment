@@ -8,6 +8,8 @@ namespace SmartMeter.Client.Core.ViewModels;
 
 public partial class DashboardViewModel : ObservableObject
 {
+    private const int MaxAlertCount = 50;
+
     [ObservableProperty]
     private ObservableCollection<MeterPanelViewModel> _meters = [];
 
@@ -30,6 +32,7 @@ public partial class DashboardViewModel : ObservableObject
         {
             ArgumentNullException.ThrowIfNull(dispatcher);
             meter.AttachRunner(runner, dispatcher);
+            runner.GridAlertReceived += alert => dispatcher.Post(() => AddAlert(alert));
         }
 
         Meters.Add(meter);
@@ -65,6 +68,15 @@ public partial class DashboardViewModel : ObservableObject
     public void AddAlert(GridAlertPayload payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        Alerts.Add(GridAlertEntry.FromPayload(payload));
+        if (Alerts.Any(alert => string.Equals(alert.AlertId, payload.AlertId, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        Alerts.Insert(0, GridAlertEntry.FromPayload(payload));
+        if (Alerts.Count > MaxAlertCount)
+        {
+            Alerts.RemoveAt(Alerts.Count - 1);
+        }
     }
 }
