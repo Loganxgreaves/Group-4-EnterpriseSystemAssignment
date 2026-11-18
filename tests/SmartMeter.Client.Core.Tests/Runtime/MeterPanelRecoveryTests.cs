@@ -40,7 +40,9 @@ public class MeterPanelRecoveryTests
 
         connection.FailNextSend();
         clock.Advance(TimeSpan.FromSeconds(15));
-        await Wait.UntilAsync(() => panel.IsStale, "the current bill to be marked stale");
+        await Wait.UntilAsync(
+            () => panel.IsStale && panel.IsDegraded,
+            "the current bill to be marked stale and the connection to be degraded");
 
         Assert.True(panel.HasBill);
         Assert.True(panel.IsDegraded);
@@ -50,8 +52,10 @@ public class MeterPanelRecoveryTests
         clock.Advance(TimeSpan.FromSeconds(1));
         await connection.WaitForConnectAttemptsAsync(2);
         await Wait.UntilAsync(
-            () => runner.State == ConnectionState.Connected,
-            "the runner to reconnect");
+            () => runner.State == ConnectionState.Connected &&
+                  !panel.IsDegraded &&
+                  panel.Status == "Connected; waiting for an updated bill",
+            "the panel to show a reconnected state while waiting for an updated bill");
 
         Assert.False(panel.IsDegraded);
         Assert.True(panel.IsStale);
