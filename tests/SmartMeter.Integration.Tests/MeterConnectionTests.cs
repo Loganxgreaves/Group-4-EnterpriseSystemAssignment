@@ -13,7 +13,14 @@ namespace SmartMeter.Integration.Tests;
 // These check each way a connection can go: accepted, refused for good, or a problem worth retrying.
 public class MeterConnectionTests
 {
+    // A real server gets a generous 10 seconds to answer, because the shared CI machines can be slow.
     private static ClientOptions OptionsFor(int port, string meterId, string key)
+    {
+        return OptionsFor(port, meterId, key, TimeSpan.FromSeconds(10));
+    }
+
+    // A short timeout is only used where nothing is ever going to answer.
+    private static ClientOptions OptionsFor(int port, string meterId, string key, TimeSpan timeout)
     {
         return new ClientOptions
         {
@@ -21,7 +28,7 @@ public class MeterConnectionTests
             BrokerPort = port,
             MeterId = meterId,
             ApiKey = key,
-            ConnectionTimeout = TimeSpan.FromSeconds(2),
+            ConnectionTimeout = timeout,
         };
     }
 
@@ -79,7 +86,7 @@ public class MeterConnectionTests
     public async Task NoServerRunningIsAProblemWorthRetrying()
     {
         int portWithNothingOnIt = PortFinder.GetFreePort();
-        await using MeterMqttConnection meter = new MeterMqttConnection(OptionsFor(portWithNothingOnIt, "MTR-0001", TestMeters.KeyFor("MTR-0001")));
+        await using MeterMqttConnection meter = new MeterMqttConnection(OptionsFor(portWithNothingOnIt, "MTR-0001", TestMeters.KeyFor("MTR-0001"), TimeSpan.FromSeconds(2)));
 
         await Assert.ThrowsAsync<TemporaryTransportException>(() => meter.ConnectAsync());
     }
@@ -88,7 +95,7 @@ public class MeterConnectionTests
     public async Task ServerThatNeverAnswersIsAProblemWorthRetrying()
     {
         await using SilentServer silentServer = new SilentServer();
-        await using MeterMqttConnection meter = new MeterMqttConnection(OptionsFor(silentServer.Port, "MTR-0001", TestMeters.KeyFor("MTR-0001")));
+        await using MeterMqttConnection meter = new MeterMqttConnection(OptionsFor(silentServer.Port, "MTR-0001", TestMeters.KeyFor("MTR-0001"), TimeSpan.FromSeconds(2)));
 
         await Assert.ThrowsAsync<TemporaryTransportException>(() => meter.ConnectAsync());
 
