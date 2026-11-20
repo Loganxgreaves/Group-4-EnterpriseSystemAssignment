@@ -6,6 +6,10 @@ using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.ViewModels;
 
+
+/// Aggregates all meter panels and grid alerts for the dashboard, and routes server
+/// events to the appropriate meter or shared alert collection.
+
 public partial class DashboardViewModel : ObservableObject
 {
     private const int MaxAlertCount = 50;

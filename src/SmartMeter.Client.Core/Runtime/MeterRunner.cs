@@ -6,6 +6,10 @@ using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.Runtime;
 
+/// <summary>
+/// Coordinates one meter's complete session: connect, generate readings, publish them,
+/// receive server events, and recover through the connection retry policy.
+/// </summary>
 public sealed class MeterRunner : IMeterRunner
 {
     private readonly string _meterId;
@@ -50,6 +54,7 @@ public sealed class MeterRunner : IMeterRunner
 
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
+        // Session section: connect once, generate readings continuously, and recover with retry backoff.
         if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
         {
             throw new InvalidOperationException("This meter runner is already running.");

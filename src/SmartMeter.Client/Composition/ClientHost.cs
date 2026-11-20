@@ -4,6 +4,9 @@ using SmartMeter.Client.Core.Transport;
 
 namespace SmartMeter.Client.Composition;
 
+/// <summary>
+/// Builds and owns one MQTT connection and runner session for every configured meter.
+/// </summary>
 public sealed class ClientHost : IAsyncDisposable
 {
     private readonly List<MeterMqttConnection> _connections;

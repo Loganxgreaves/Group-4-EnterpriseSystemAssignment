@@ -5,6 +5,9 @@ using SmartMeter.Client.Core.ViewModels;
 
 namespace SmartMeter.Client.ViewModels;
 
+
+/// Owns application startup/shutdown and runs every meter session for the dashboard.
+
 public partial class MainViewModel : ViewModelBase
 {
     private readonly IReadOnlyList<IMeterRunner> _runners;

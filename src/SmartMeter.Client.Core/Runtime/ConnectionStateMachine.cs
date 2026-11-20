@@ -1,5 +1,8 @@
 namespace SmartMeter.Client.Core.Runtime;
 
+/// <summary>
+/// Tracks allowed transitions between connection states used by meter sessions and UI status.
+/// </summary>
 public class ConnectionStateMachine
 {
     public ConnectionState State { get; private set; }

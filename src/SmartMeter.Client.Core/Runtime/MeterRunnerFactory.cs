@@ -5,6 +5,9 @@ using SmartMeter.Client.Core.Transport;
 
 namespace SmartMeter.Client.Core.Runtime;
 
+/// <summary>
+/// Creates a meter runner with default or explicitly supplied runtime dependencies.
+/// </summary>
 public static class MeterRunnerFactory
 {
     public static MeterRunner Create(

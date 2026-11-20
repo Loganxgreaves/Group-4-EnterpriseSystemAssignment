@@ -1,6 +1,8 @@
 namespace SmartMeter.Client.Core.Generation;
 
-//represents one smart meter readin
+
+/// Represents one simulated reading before it is converted into the MQTT wire payload.
+
 public class MeterReadingDraft
 {
     public string MeterId { get; set; } = string.Empty;

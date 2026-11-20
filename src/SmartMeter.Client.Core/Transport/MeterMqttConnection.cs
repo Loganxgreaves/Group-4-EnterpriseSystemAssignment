@@ -13,6 +13,9 @@ using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.Transport;
 
+
+/// Provides the MQTT transport for one meter, including authentication, subscriptions,
+/// JSON publishing, server bill reception, and transport-error translation.
 public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
 {
     private readonly ClientOptions _options;
@@ -40,6 +43,7 @@ public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
+        // Connection section: configure MQTT 5, authenticate, subscribe, and resynchronise the latest bill.
         var mqttOptionsBuilder = new MqttClientOptionsBuilder()
             .WithClientId(_options.MeterId)
             .WithTcpServer(_options.BrokerHost, _options.BrokerPort)
@@ -153,6 +157,7 @@ public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
         MeterReadingDraft reading,
         CancellationToken cancellationToken = default)
     {
+        // Publishing section: convert one generated reading into its versioned MQTT JSON message.
         ArgumentNullException.ThrowIfNull(reading);
         if (!string.Equals(reading.MeterId, _options.MeterId, StringComparison.Ordinal))
         {
@@ -230,6 +235,7 @@ public sealed class MeterMqttConnection : IMeterConnection, IAsyncDisposable
 
     private Task OnApplicationMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs eventArgs)
     {
+        // Incoming-message section: route grid alerts and this meter's bill payload to their view-model events.
         if (string.Equals(eventArgs.ApplicationMessage.Topic, MeterTopics.GridAlert, StringComparison.Ordinal))
         {
             var alertJson = Encoding.UTF8.GetString(eventArgs.ApplicationMessage.Payload.ToArray());

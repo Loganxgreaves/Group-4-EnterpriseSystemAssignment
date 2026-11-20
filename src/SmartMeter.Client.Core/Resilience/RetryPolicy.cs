@@ -1,5 +1,8 @@
 namespace SmartMeter.Client.Core.Resilience;
 
+
+/// Produces bounded delays with jitter for temporary connection failures.
+
 public class RetryPolicy
 {
     private const int MaximumAttemptNumber = 39;

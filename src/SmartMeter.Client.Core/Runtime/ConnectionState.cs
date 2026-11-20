@@ -1,6 +1,8 @@
 namespace SmartMeter.Client.Core.Runtime;
 
-// A fixed list of all the states that a client can be in, based on its connection state to the server
+/// <summary>
+/// Describes the current transport state displayed for a meter session.
+/// </summary>
 public enum ConnectionState
 {
     Disconnected,

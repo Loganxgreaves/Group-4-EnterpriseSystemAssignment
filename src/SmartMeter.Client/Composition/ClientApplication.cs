@@ -3,6 +3,9 @@ using SmartMeter.Client.Core.Configuration;
 
 namespace SmartMeter.Client.Composition;
 
+/// <summary>
+/// Loads appsettings and command-line overrides and constructs the client host.
+/// </summary>
 public static class ClientApplication
 {
     public static ClientHost CreateHost(IReadOnlyList<string> args)

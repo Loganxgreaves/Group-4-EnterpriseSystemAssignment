@@ -3,6 +3,9 @@ using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.ViewModels;
 
+
+/// Formats one server bill band for display in a meter panel.
+
 public sealed class BillBandViewModel
 {
     public BillBandViewModel(BillBandPayload band)

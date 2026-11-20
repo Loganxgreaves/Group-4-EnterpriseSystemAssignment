@@ -12,6 +12,7 @@
         Title="Smart Meter Dashboard"
         Width="1200" Height="850">
 
+    <!-- Dashboard shell: overall status, shared alerts, and one panel per meter. -->
     <Border Padding="32" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid MinWidth="320" RowDefinitions="Auto,Auto,Auto,*">
             <TextBlock Grid.Row="0" Text="Smart meter dashboard" FontSize="26" FontWeight="Bold" />
