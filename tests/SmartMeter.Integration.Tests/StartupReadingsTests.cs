@@ -24,7 +24,7 @@ public class StartupReadingsTests
         };
         var store = new InMemoryRepositories();
         await using var server = ServerComposition.Create(configuration,
-            publisher => [new MeterReadingHandler(publisher, new PlaceholderBillingService(),
+            publisher => [new MeterReadingHandler(publisher, new BillingService(TestBillingOptions()),
                 store, store, store, NullLogger<MeterReadingHandler>.Instance)],
             NullLoggerFactory.Instance, store, store);
         await server.StartAsync(CancellationToken.None);
@@ -57,4 +57,11 @@ public class StartupReadingsTests
             await server.StopAsync(CancellationToken.None);
         }
     }
+
+    private static BillingOptions TestBillingOptions() => new()
+    {
+        PricePencePerKwh = 28.5m,
+        StandingChargePencePerDay = 53m,
+        VatRate = 0.05m,
+    };
 }
