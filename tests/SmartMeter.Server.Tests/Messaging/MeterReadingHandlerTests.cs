@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using SmartMeter.Contracts;
 using SmartMeter.Contracts.Messages;
@@ -18,6 +17,7 @@ public class MeterReadingHandlerTests
     private readonly InMemoryRepositories _store = new();
     private readonly IMeterPublisher _publisher = Substitute.For<IMeterPublisher>();
     private readonly IBillingService _billing = Substitute.For<IBillingService>();
+    private readonly RecordingLogger<MeterReadingHandler> _logger = new();
     private readonly MeterReadingHandler _handler;
 
     public MeterReadingHandlerTests() =>
@@ -27,7 +27,7 @@ public class MeterReadingHandlerTests
             _store,      // one store behind all three repository interfaces
             _store,
             _store,
-            NullLogger<MeterReadingHandler>.Instance);
+            _logger);
 
     [Fact]
     public async Task PublishesABillWhenThereIsAPreviousReading()
@@ -111,6 +111,18 @@ public class MeterReadingHandlerTests
         await _publisher.DidNotReceiveWithAnyArgs().PublishBillAsync(
             Arg.Any<string>(), Arg.Any<BillPayload>(), Arg.Any<CancellationToken>());
         Assert.Empty(await _store.GetByMeterAsync(MeterId));
+    }
+
+    [Fact]
+    public async Task LogsTheMeterIdWhenAPayloadCannotBeRead()
+    {
+        await SeedMeterAsync();
+
+        await _handler.HandleAsync(Context(), "not json", CancellationToken.None);
+
+        Assert.Contains(
+            _logger.Messages,
+            message => message.Contains(MeterId, StringComparison.Ordinal));
     }
 
     [Fact]
