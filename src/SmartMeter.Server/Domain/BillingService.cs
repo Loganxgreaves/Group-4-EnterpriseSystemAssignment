@@ -1,26 +1,18 @@
-using System;
+using SmartMeter.Server.Configuration;
 
 namespace SmartMeter.Server.Domain;
 
 /// <summary>
-/// Temporary single-rate billing so the reading-to-bill path can be run and demonstrated
-/// before #17 lands. Delete this when the real BillingService arrives: tariff plans, bands,
-/// Economy 7 splits and standing-charge rules live there, and the rules should be written
-/// in docs/architecture.md 8.3 and 8.4 first.
+/// Single-rate billing: energy at a configured price, a daily standing charge, then VAT.
 /// </summary>
-public sealed class PlaceholderBillingService : IBillingService
+public sealed class BillingService(BillingOptions options, TimeProvider? timeProvider = null) : IBillingService
 {
-    private const decimal PencePerKwh = 28.5m;
-    private const decimal StandingChargePencePerDay = 53m;
-    private const decimal VatRate = 0.05m;
     private const string Currency = "GBP";
     private const string BandName = "Standard";
     private const string BandWindow = "00:00-24:00";
 
-    private readonly TimeProvider _timeProvider;
-
-    public PlaceholderBillingService(TimeProvider? timeProvider = null) =>
-        _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly BillingOptions _options = options;
 
     public Bill CreateBill(Meter meter, MeterReading previousReading, MeterReading current)
     {
@@ -37,10 +29,10 @@ public sealed class PlaceholderBillingService : IBillingService
         }
 
         var days = Math.Max(1, (int)Math.Ceiling((current.ReadAtUtc - previousReading.ReadAtUtc).TotalDays));
-        var energyPence = Round(periodKwh * PencePerKwh);
-        var standingChargePence = Round(StandingChargePencePerDay * days);
+        var energyPence = Round(periodKwh * _options.PricePencePerKwh);
+        var standingChargePence = Round(_options.StandingChargePencePerDay * days);
         var netAmountPence = energyPence + standingChargePence;
-        var vatPence = Round(netAmountPence * VatRate);
+        var vatPence = Round(netAmountPence * _options.VatRate);
 
         return new Bill
         {
@@ -53,14 +45,14 @@ public sealed class PlaceholderBillingService : IBillingService
             EnergyPence = energyPence,
             StandingChargePence = standingChargePence,
             NetAmountPence = netAmountPence,
-            VatRate = VatRate,
+            VatRate = _options.VatRate,
             VatPence = vatPence,
             AmountDue = netAmountPence + vatPence,
             Currency = Currency,
-            Bands = new[]
-            {
-                new BillBand(BandName, BandWindow, PencePerKwh, periodKwh, energyPence),
-            },
+            Bands =
+            [
+                new BillBand(BandName, BandWindow, _options.PricePencePerKwh, periodKwh, energyPence)
+            ],
             PeriodStartUtc = previousReading.ReadAtUtc,
             GeneratedAtUtc = _timeProvider.GetUtcNow(),
         };

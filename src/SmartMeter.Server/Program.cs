@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,9 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 
 var configuration = ServerConfiguration.Load(builder.Configuration);
 
+var billing = builder.Configuration.GetSection("Billing").Get<BillingOptions>()
+              ?? throw new InvalidOperationException("No 'Billing' section in appsettings.json.");
+
 // One store implements all three repository interfaces so they must share the same instance.
 var store = new InMemoryRepositories();
 
@@ -22,9 +26,9 @@ builder.Services.AddSingleton(configuration);
 builder.Services.AddSingleton<IMeterRepository>(store);
 builder.Services.AddSingleton<IMeterReadingRepository>(store);
 builder.Services.AddSingleton<IReadingOutcomeRepository>(store);
+builder.Services.AddSingleton(billing);
 
-// Placeholder for #17 on the github project swap the registration when the real BillingService lands.
-builder.Services.AddSingleton<IBillingService>(_ => new PlaceholderBillingService(TimeProvider.System));
+builder.Services.AddSingleton<IBillingService>(serviceProvider => new BillingService(billing, TimeProvider.System));
 
 builder.Services.AddSingleton(serviceProvider => ServerComposition.Create(
     configuration,
