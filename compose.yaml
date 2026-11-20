@@ -1,12 +1,3 @@
-# Brings up the whole system with one command:  docker compose up
-#
-# There is one service, not two. The MQTT broker runs inside the server process
-# (MeterBrokerHost), so there is no "server started before the broker was ready"
-# problem to solve here - the broker is ready when the server is.
-#
-# Configuration is not duplicated. The image is built from the same
-# src/SmartMeter.Server/appsettings.json that a local `dotnet run` reads, and the single
-# override below exists only because a container cannot be reached on a loopback address.
 name: smartmeter
 
 services:
