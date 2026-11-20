@@ -1,4 +1,3 @@
-# Keep the build context small and the cache honest.
 **/bin/
 **/obj/
 **/*.user
