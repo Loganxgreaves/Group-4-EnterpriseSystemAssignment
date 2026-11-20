@@ -27,6 +27,8 @@ public sealed class MeterReadingHandler(IMeterPublisher publisher,
     {
         if (!MeterJson.TryDeserialize<ReadingSubmit>(payload, out var submit) || submit is null)
         {
+            _logger.LogWarning("Meter {MeterId} sent a reading that could not be read",
+                context.MeterId);
             await _publisher.PublishErrorAsync(
                 context.MeterId,
                 new ErrorPayload{Code = ErrorCodes.MalformedMessage, Message = "The reading could not be read"},

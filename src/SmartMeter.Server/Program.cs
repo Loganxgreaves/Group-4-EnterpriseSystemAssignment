@@ -37,6 +37,12 @@ builder.Services.AddSingleton(serviceProvider => ServerComposition.Create(
             serviceProvider.GetRequiredService<IMeterReadingRepository>(),
             serviceProvider.GetRequiredService<IReadingOutcomeRepository>(),
             serviceProvider.GetRequiredService<ILogger<MeterReadingHandler>>()),
+        new BillGetHandler(
+            serviceProvider.GetRequiredService<IReadingOutcomeRepository>(),
+            serviceProvider.GetRequiredService<ILogger<BillGetHandler>>(),
+            publisher),
+        new MeterStatusHandler(
+            serviceProvider.GetRequiredService<ILogger<MeterStatusHandler>>())
     },
     serviceProvider.GetRequiredService<ILoggerFactory>(),
     store));
