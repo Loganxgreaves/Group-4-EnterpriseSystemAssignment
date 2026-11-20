@@ -1,0 +1,13 @@
+name: smartmeter
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: src/SmartMeter.Server/Dockerfile
+    image: smartmeter-server:local
+    ports:
+      - "5061:5061"
+    environment:
+      Server__BindAddress: 0.0.0.0
+    restart: unless-stopped
