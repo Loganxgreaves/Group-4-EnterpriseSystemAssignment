@@ -157,6 +157,41 @@ public class MeterReadingHandlerTests
         Assert.Equal(2, readings.Count);
     }
 
+    [Theory]
+    [InlineData(9, 101)]
+    [InlineData(10, 101)]
+    [InlineData(11, 99)]
+    public async Task RejectsStaleReadingBeforeStorageAndBilling(long sequence, int register)
+    {
+        await SeedMeterAsync();
+        await SeedReadingAsync(10, 100m, Start);
+
+        await _handler.HandleAsync(Context(), ReadingJson(sequence, register, End), CancellationToken.None);
+
+        Assert.Single(await _store.GetByMeterAsync(MeterId));
+        var outcome = await _store.GetLatestOutcomeAsync(MeterId);
+        Assert.NotNull(outcome);
+        Assert.False(outcome.Accepted);
+        Assert.Equal(ErrorCodes.StaleRegister, outcome.ErrorCode);
+        _billing.DidNotReceiveWithAnyArgs().CreateBill(default!, default!, default!);
+        await _publisher.Received(1).PublishErrorAsync(MeterId,
+            Arg.Is<ErrorPayload>(error => error.Code == ErrorCodes.StaleRegister), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AcceptsAnUnchangedRegisterWhenTheSequenceAdvances()
+    {
+        await SeedMeterAsync();
+        await SeedReadingAsync(10, 100m, Start);
+        _billing.CreateBill(Arg.Any<Meter>(), Arg.Any<MeterReading>(), Arg.Any<MeterReading>())
+            .Returns(BillFrom(100m, 100m));
+
+        await _handler.HandleAsync(Context(), ReadingJson(11, 100m, End), CancellationToken.None);
+
+        Assert.True((await _store.GetLatestOutcomeAsync(MeterId))!.Accepted);
+        Assert.Equal(11L, (await _store.GetLatestAsync(MeterId))!.Sequence);
+    }
+
     private static TopicContext Context() => new()
     {
         MeterId = MeterId,
