@@ -19,6 +19,7 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
 {
     private readonly MeterBrokerHost _broker;
     private readonly IMeterRepository? _meters;
+    private readonly IMeterReadingRepository? _readings;
     private readonly ILogger<ServerComposition> _logger;
 
     private ServerComposition(
@@ -26,12 +27,14 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
         ServerConfiguration configuration,
         MeterSessionTracker sessions,
         IMeterRepository? meters,
+        IMeterReadingRepository? readings,
         ILogger<ServerComposition> logger)
     {
         _broker = broker;
         Configuration = configuration;
         Sessions = sessions;
         _meters = meters;
+        _readings = readings;
         _logger = logger;
     }
 
@@ -55,7 +58,8 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
         ServerConfiguration configuration,
         Func<IMeterPublisher, IEnumerable<IInboundHandler>> handlers,
         ILoggerFactory loggerFactory,
-        IMeterRepository? meters = null)
+        IMeterRepository? meters = null,
+        IMeterReadingRepository? readings = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(handlers);
@@ -104,6 +108,7 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
             configuration,
             sessions,
             meters,
+            readings,
             loggerFactory.CreateLogger<ServerComposition>());
     }
 
@@ -111,13 +116,26 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
     {
         if (_meters is not null)
         {
-            // Temporary!! the credentials file is the only place a meter exists today. #17's
-            // seed data replaces this with meters, prior readings and tariffs.
+            var now = DateTimeOffset.UtcNow;
             foreach (var credential in Configuration.Meters)
             {
                 await _meters.SaveAsync(
                     new Meter(credential.MeterId, credential.TariffPlanId),
                     cancellationToken);
+                if (_readings is null)
+                    continue;
+
+                // The simulated client starts at 1000 kWh and sends sequence 1 first.
+                var id = credential.MeterId;
+                var latest = await _readings.GetLatestAsync(id, cancellationToken);
+                if (latest is null)
+                {
+                    latest = new MeterReading(id, -1, 999.5m, 500m, now.AddMinutes(-61));
+                    await _readings.SaveAsync(latest, cancellationToken);
+                }
+                if (latest.Sequence == -1)
+                    await _readings.SaveAsync(new MeterReading(id, 0, 1000m, 500m,
+                        latest.ReadAtUtc.AddHours(1)), cancellationToken);
             }
         }
 

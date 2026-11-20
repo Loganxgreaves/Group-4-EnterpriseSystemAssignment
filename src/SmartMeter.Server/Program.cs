@@ -45,7 +45,8 @@ builder.Services.AddSingleton(serviceProvider => ServerComposition.Create(
             serviceProvider.GetRequiredService<ILogger<MeterStatusHandler>>())
     },
     serviceProvider.GetRequiredService<ILoggerFactory>(),
-    store));
+    meters: store,
+    readings: store));
 builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<ServerComposition>());
 
 using var host = builder.Build();
