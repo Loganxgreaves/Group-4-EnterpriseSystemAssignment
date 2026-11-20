@@ -6,6 +6,31 @@ them, prices them, pushes bills back, and broadcasts grid alerts when supply is 
 Module **55-609995-AF — Designing and Developing Enterprise Systems** (70% weighting).
 **Submission deadline: 3 December 2026, 15:00.** Feedback: 6 January 2027.
 
+## Run it
+
+Requires the **.NET 10 SDK**. From the repository root:
+
+```bash
+dotnet build SmartMeter.sln
+dotnet run --project src/SmartMeter.Server                        # broker on 127.0.0.1:5061
+dotnet run --project src/SmartMeter.Client -- --meters 12          # twelve panels
+```
+
+Twelve meters are already registered. Their ids and keys are in
+[`docs/demo-credentials.md`](docs/demo-credentials.md).
+
+Or with containers — one command, same configuration file:
+
+```bash
+docker compose up --build
+```
+
+Tests:
+
+```bash
+dotnet test SmartMeter.sln
+```
+
 ## Where to start
 
 | If you want to... | Read |
@@ -19,10 +44,11 @@ Module **55-609995-AF — Designing and Developing Enterprise Systems** (70% wei
 | log your own contribution and AI usage | [`docs/contributions/`](docs/contributions/) |
 | open a task | the [Task issue template](.github/ISSUE_TEMPLATE/task.yml) |
 
-The board is the working list. It has **36 issues**, four per week across nine weeks, with **Piece** (P0–P8,
-which decides order), **Role** (R1–R4, which decides which stream) and **Size** (S/M/L) fields set on every
-one. The board is linked to this repository, so it also opens from the **Projects** tab above — and every
-issue on it is one of the 36 in this repository's Issues tab.
+The board is the working list, and it was cut down on 20 November to what the brief actually asks for —
+[#58](https://github.com/Loganxgreaves/Group-4-EnterpriseSystemAssignment/issues/58) says what is left and
+why. Every row carries **Piece** (which decides order), **Role** (which decides the stream) and **Size**
+(S/M/L). The board is linked to this repository, so it also opens from the **Projects** tab above, and every
+issue on it is one of this repository's issues.
 
 Every issue opens with a **Where this fits** paragraph that locates it in the flow, and then says what it is,
 why it matters, what to do step by step, how you know you are done, and what to do when you are stuck. If the

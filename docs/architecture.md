@@ -183,7 +183,11 @@ To be completed as the domain and transport boundaries are implemented.
 
 ## 13. Deployment
 
-To be completed with the server and client startup paths.
+Locally the system is two processes: `dotnet run --project src/SmartMeter.Server` binds the broker on `127.0.0.1:5061`, and `dotnet run --project src/SmartMeter.Client -- --meters 12` opens twelve panels against it. The twelve meters and their keys are in `src/SmartMeter.Server/appsettings.json`, listed in `docs/demo-credentials.md`.
+
+`docker compose up --build` is the container path. The image is built from that same configuration file; the compose file overrides one setting, `Server__BindAddress=0.0.0.0`, because a container bound to its own loopback cannot be reached from the host. There is one service, not two - the broker runs inside the server process, so there is no start-order problem to solve.
+
+Containers over "install the broker yourself", because the port, the address and the twelve keys are then identical on every machine. Rejected: a separately hosted broker, which is a second thing to configure and a second place for the keys to drift.
 
 ## 14. Testing
 
@@ -223,5 +227,6 @@ ADR-004 is recorded in §10 alongside the wire format it governs. These rational
 | ADR-002 | Avalonia over WPF and console | Agreed stack | §16 |
 | ADR-003 | In-memory repositories over SQLite and LiteDB | Agreed stack | §16 |
 | ADR-004 | `System.Text.Json` over XML and YAML | Agreed stack | §10 |
+| ADR-005 | Containers for running the system, over installing the broker by hand | Agreed | §13 |
 
 After the contract freeze is announced, any wire change requires a seam-change issue, a short record here, the code change, and an extended conformance test in the same PR, reviewed by two people other than the author. No Friday announcement is recorded here until meeting notes confirm it.
