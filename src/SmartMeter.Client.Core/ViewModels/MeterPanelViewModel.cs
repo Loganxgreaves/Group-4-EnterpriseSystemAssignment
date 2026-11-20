@@ -8,6 +8,10 @@ using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.ViewModels;
 
+
+/// Represents the data and connection state displayed for one meter panel, including
+/// live demand, bill details, communication status, and stale-bill recovery.
+
 public partial class MeterPanelViewModel : ObservableObject
 {
     [ObservableProperty]
@@ -63,6 +67,7 @@ public partial class MeterPanelViewModel : ObservableObject
     public string VatDisplay => FormatPounds(LatestBill?.VatPence);
     public string GrossTotalDisplay => FormatPounds(LatestBill?.AmountDue);
 
+    // Bill binding section: turn a server bill into formatted UK currency and panel properties.
     partial void OnLatestBillChanged(BillPayload? value)
     {
         OnPropertyChanged(nameof(EmptyState));
@@ -152,6 +157,7 @@ public partial class MeterPanelViewModel : ObservableObject
 
     private void UpdateConnectionState(ConnectionState state)
     {
+        // Status section: keep the last bill visible while clearly marking recovery and disconnection states.
         switch (state)
         {
             case ConnectionState.Connecting:

@@ -48,7 +48,14 @@ public class CommandLineOptionsTests
         try
         {
             Environment.SetEnvironmentVariable(variableName, "meter-specific-key");
-            var options = new CommandLineOptions { ApiKey = "shared-fallback" };
+            var options = new CommandLineOptions
+            {
+                ApiKey = "shared-fallback",
+                ApiKeys = new Dictionary<string, string>
+                {
+                    ["MTR-0001"] = "configured-meter-key"
+                }
+            };
 
             Assert.Equal("meter-specific-key", options.GetApiKeyForMeter("MTR-0001"));
             Assert.Equal("shared-fallback", options.GetApiKeyForMeter("MTR-0002"));
@@ -57,5 +64,20 @@ public class CommandLineOptionsTests
         {
             Environment.SetEnvironmentVariable(variableName, originalValue);
         }
+    }
+
+    [Fact]
+    public void PerMeterConfiguredKeyIsUsedWhenSharedFallbackIsEmpty()
+    {
+        var options = new CommandLineOptions
+        {
+            ApiKeys = new Dictionary<string, string>
+            {
+                ["MTR-0001"] = "meter-one-key"
+            }
+        };
+
+        Assert.Equal("meter-one-key", options.GetApiKeyForMeter("MTR-0001"));
+        Assert.Equal(string.Empty, options.GetApiKeyForMeter("MTR-0002"));
     }
 }

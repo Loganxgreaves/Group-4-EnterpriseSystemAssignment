@@ -3,6 +3,7 @@
              xmlns:corevm="using:SmartMeter.Client.Core.ViewModels"
              x:Class="SmartMeter.Client.Views.MeterPanelView"
              x:DataType="corevm:MeterPanelViewModel">
+    <!-- Meter panel: live demand and connection state above the server-provided bill details. -->
     <Border Width="350" Margin="8" Padding="16" CornerRadius="8"
             BorderBrush="Gray" BorderThickness="1">
         <StackPanel Spacing="8">

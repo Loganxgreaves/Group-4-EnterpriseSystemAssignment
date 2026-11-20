@@ -4,6 +4,9 @@ using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Transport;
 
+
+/// Provides a local in-memory connection for demo and UI testing without an MQTT broker.
+
 public sealed class DemoMeterConnection : IMeterConnection
 {
     private bool _isConnected;

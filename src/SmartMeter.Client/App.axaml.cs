@@ -9,6 +9,9 @@ using SmartMeter.Client.Threading;
 
 namespace SmartMeter.Client;
 
+
+/// Configures Avalonia startup, creates the meter host, and shuts down meter sessions on exit.
+
 public partial class App : Application
 {
     public override void Initialize()

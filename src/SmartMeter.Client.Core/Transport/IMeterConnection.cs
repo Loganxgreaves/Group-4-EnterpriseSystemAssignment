@@ -3,6 +3,9 @@ using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.Transport;
 
+
+/// Separates meter runtime logic from the MQTT implementation and test/demo transports.
+
 public interface IMeterConnection
 {
     event Action<BillPayload>? BillReceived;

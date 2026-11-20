@@ -2,6 +2,9 @@ namespace SmartMeter.Client.Core.Generation;
 
 using System.Runtime.CompilerServices;
 
+
+/// Simulates meter demand and kWh readings using randomized intervals and watt values.
+
 public class ReadingGenerator
 {
     private readonly Random _random;

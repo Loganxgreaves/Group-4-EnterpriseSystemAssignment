@@ -1,17 +1,32 @@
 namespace SmartMeter.Client.Core.Configuration;
 
+
+/// Defines startup defaults and command-line parsing for broker address and meter credentials.
+
 public sealed record CommandLineOptions
 {
     public int MeterCount { get; init; } = 1;
     public string BrokerHost { get; init; } = "localhost";
     public int BrokerPort { get; init; } = 5061;
     public string ApiKey { get; init; } = string.Empty;
+    public Dictionary<string, string> ApiKeys { get; init; } = new(StringComparer.Ordinal);
 
     public string GetApiKeyForMeter(string meterId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(meterId);
         var environmentVariable = $"SMARTMETER_API_KEY_{meterId.Replace('-', '_')}";
-        return Environment.GetEnvironmentVariable(environmentVariable) ?? ApiKey;
+        var environmentKey = Environment.GetEnvironmentVariable(environmentVariable);
+        if (environmentKey is not null)
+        {
+            return environmentKey;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ApiKey))
+        {
+            return ApiKey;
+        }
+
+        return ApiKeys.TryGetValue(meterId, out var meterApiKey) ? meterApiKey : string.Empty;
     }
 
     public static CommandLineOptions Parse(

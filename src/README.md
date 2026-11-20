@@ -66,7 +66,8 @@ The compiler enforces this for free — if the server project is not in the clie
 client physically cannot call it. That is why the folder layout *is* the architecture, and why it is worth
 getting right in week one.
 
-Run the client with `dotnet run --project src/SmartMeter.Client -- --meters 12`. Broker defaults are in
-`src/SmartMeter.Client/appsettings.json`; `--broker-host`, `--broker-port` and `--api-key` override them.
-For distinct meter credentials, set `SMARTMETER_API_KEY_MTR_0001` through
-`SMARTMETER_API_KEY_MTR_0012`; a per-meter environment value takes precedence over `--api-key`.
+Run the client with `dotnet run --project src/SmartMeter.Client`. Broker settings and the 12 public demo
+meter keys are in `src/SmartMeter.Client/appsettings.json`; replace these demo keys for any non-demo use.
+`--broker-host`, `--broker-port` and `--api-key` can override the configured defaults. Per-meter
+`SMARTMETER_API_KEY_MTR_0001` through `SMARTMETER_API_KEY_MTR_0012` environment variables take precedence
+over both the shared `--api-key` and the configured demo keys.

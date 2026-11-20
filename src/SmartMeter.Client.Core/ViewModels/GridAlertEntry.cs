@@ -2,6 +2,9 @@ using SmartMeter.Contracts.Messages;
 
 namespace SmartMeter.Client.Core.ViewModels;
 
+
+/// Represents one grid-alert payload in the dashboard alert collection.
+
 public sealed class GridAlertEntry
 {
     public string AlertId { get; init; } = string.Empty;
