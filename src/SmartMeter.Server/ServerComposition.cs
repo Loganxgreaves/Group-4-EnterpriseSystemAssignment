@@ -24,6 +24,7 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
 
     private ServerComposition(
         MeterBrokerHost broker,
+        IMeterPublisher publisher,
         ServerConfiguration configuration,
         MeterSessionTracker sessions,
         IMeterRepository? meters,
@@ -31,6 +32,7 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
         ILogger<ServerComposition> logger)
     {
         _broker = broker;
+        Publisher = publisher;
         Configuration = configuration;
         Sessions = sessions;
         _meters = meters;
@@ -43,6 +45,11 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
     public MeterSessionTracker Sessions { get; }
 
     public MeterBrokerHost Broker => _broker;
+
+    /// <summary>
+    /// The broker's publisher, so background services can send to meters without owning a broker.
+    /// </summary>
+    public IMeterPublisher Publisher { get; }
 
     /// <summary>
     /// Builds a runnable edge. <paramref name="handlers"/> is empty until the P3/P4 handlers land;
@@ -105,6 +112,7 @@ public sealed class ServerComposition : IHostedService, IAsyncDisposable
 
         return new ServerComposition(
             broker,
+            publisher,
             configuration,
             sessions,
             meters,
