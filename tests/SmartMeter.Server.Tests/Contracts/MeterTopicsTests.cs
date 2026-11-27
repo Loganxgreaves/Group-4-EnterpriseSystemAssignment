@@ -3,46 +3,49 @@ using Xunit;
 
 namespace SmartMeter.Server.Tests.Contracts;
 
+// Checks the topic names that meters and the server use to talk to each other.
 public class MeterTopicsTests
 {
-    private const string ValidId = "MTR-0001";
+    private const string MeterId = "MTR-0001";
 
     [Fact]
-    public void Reading_topic_is_built_from_the_meter_id()
+    public void ReadingTopicIsBuiltFromTheMeterId()
     {
-        Assert.Equal("meters/MTR-0001/reading", MeterTopics.GetStringForReadingByMeterId(ValidId));
+        Assert.Equal("meters/MTR-0001/reading", MeterTopics.GetStringForReadingByMeterId(MeterId));
     }
 
     [Fact]
-    public void Bill_topic_is_built_from_the_meter_id()
+    public void BillTopicIsBuiltFromTheMeterId()
     {
-        Assert.Equal("meters/MTR-0001/bill", MeterTopics.GetStringForBillingByMeterId(ValidId));
+        Assert.Equal("meters/MTR-0001/bill", MeterTopics.GetStringForBillingByMeterId(MeterId));
     }
 
     [Fact]
-    public void Bill_request_topic_is_built_from_the_meter_id()
+    public void BillRequestTopicIsBuiltFromTheMeterId()
     {
-        Assert.Equal("meters/MTR-0001/bill/get", MeterTopics.GetStringForGettingBillByMeterId(ValidId));
+        Assert.Equal("meters/MTR-0001/bill/get", MeterTopics.GetStringForGettingBillByMeterId(MeterId));
     }
 
     [Fact]
-    public void Error_topic_is_built_from_the_meter_id()
+    public void ErrorTopicIsBuiltFromTheMeterId()
     {
-        Assert.Equal("meters/MTR-0001/error", MeterTopics.GetStringForCheckingErrorsByMeterId(ValidId));
+        Assert.Equal("meters/MTR-0001/error", MeterTopics.GetStringForCheckingErrorsByMeterId(MeterId));
     }
 
     [Fact]
-    public void Status_topic_is_built_from_the_meter_id()
+    public void StatusTopicIsBuiltFromTheMeterId()
     {
-        Assert.Equal("meters/MTR-0001/status", MeterTopics.GetStringForCheckingStatusOfMeterByMeterId(ValidId));
+        Assert.Equal("meters/MTR-0001/status", MeterTopics.GetStringForCheckingStatusOfMeterByMeterId(MeterId));
     }
 
     [Fact]
-    public void Grid_alert_topic_is_fixed()
+    public void GridAlertTopicNeverChanges()
     {
         Assert.Equal("grid/alerts", MeterTopics.GridAlert);
     }
 
+    // "+" and "#" matter most: in MQTT they are wildcards, so letting one into a topic
+    // would let a meter listen in on other meters' messages.
     [Theory]
     [InlineData("")]
     [InlineData("MTR-1")]
@@ -54,7 +57,7 @@ public class MeterTopicsTests
     [InlineData("+")]
     [InlineData("#")]
     [InlineData("MTR-0001/reading")]
-    public void Every_builder_rejects_a_bad_meter_id(string badId)
+    public void EveryTopicBuilderRejectsABadMeterId(string badId)
     {
         Assert.Throws<ArgumentException>(() => MeterTopics.GetStringForReadingByMeterId(badId));
         Assert.Throws<ArgumentException>(() => MeterTopics.GetStringForBillingByMeterId(badId));
@@ -64,29 +67,44 @@ public class MeterTopicsTests
     }
 
     [Fact]
-    public void A_null_meter_id_is_rejected()
+    public void ANullMeterIdIsRejected()
     {
         Assert.Throws<ArgumentException>(() => MeterTopics.GetStringForReadingByMeterId(null!));
     }
 
+    [Fact]
+    public void AReadingTopicCanBeReadBackIntoItsParts()
+    {
+        string topic = MeterTopics.GetStringForReadingByMeterId("MTR-0042");
+
+        bool parsed = MeterTopics.TryParseTopic(topic, out string meterId, out string? section);
+
+        Assert.True(parsed);
+        Assert.Equal("MTR-0042", meterId);
+        Assert.Equal("reading", section);
+    }
+
+    [Fact]
+    public void ABillRequestTopicCanBeReadBackIntoItsParts()
+    {
+        string topic = MeterTopics.GetStringForGettingBillByMeterId("MTR-0042");
+
+        bool parsed = MeterTopics.TryParseTopic(topic, out string meterId, out string? section);
+
+        Assert.True(parsed);
+        Assert.Equal("MTR-0042", meterId);
+        Assert.Equal("bill/get", section);
+    }
+
     [Theory]
-    [InlineData("reading")]
     [InlineData("bill")]
-    [InlineData("bill/get")]
     [InlineData("error")]
     [InlineData("status")]
-    public void A_built_topic_parses_back_to_its_parts(string section)
+    public void OtherTopicsCanBeReadBackIntoTheirParts(string section)
     {
-        var topic = section switch
-        {
-            "reading" => MeterTopics.GetStringForReadingByMeterId("MTR-0042"),
-            "bill" => MeterTopics.GetStringForBillingByMeterId("MTR-0042"),
-            "bill/get" => MeterTopics.GetStringForGettingBillByMeterId("MTR-0042"),
-            "error" => MeterTopics.GetStringForCheckingErrorsByMeterId("MTR-0042"),
-            _ => MeterTopics.GetStringForCheckingStatusOfMeterByMeterId("MTR-0042"),
-        };
+        string topic = "meters/MTR-0042/" + section;
 
-        var parsed = MeterTopics.TryParseTopic(topic, out var meterId, out var parsedSection);
+        bool parsed = MeterTopics.TryParseTopic(topic, out string meterId, out string? parsedSection);
 
         Assert.True(parsed);
         Assert.Equal("MTR-0042", meterId);
@@ -103,9 +121,9 @@ public class MeterTopicsTests
     [InlineData("meters/MTR-1/reading")]
     [InlineData("meter/MTR-0001/reading")]
     [InlineData("METERS/MTR-0001/reading")]
-    public void A_topic_that_is_not_a_meter_topic_is_not_parsed(string topic)
+    public void ATopicThatIsNotAMeterTopicIsNotReadBack(string topic)
     {
-        var parsed = MeterTopics.TryParseTopic(topic, out var meterId, out var section);
+        bool parsed = MeterTopics.TryParseTopic(topic, out string meterId, out string? section);
 
         Assert.False(parsed);
         Assert.Equal("", meterId);

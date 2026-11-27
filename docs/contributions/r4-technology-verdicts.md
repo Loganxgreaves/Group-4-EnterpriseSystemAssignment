@@ -29,7 +29,7 @@ For each one I’ve essentially asked, “does it do what the brief wants?” Th
 
 - SignalR runs on a web server (ASP.NET), and the brief says to avoid that if we can. Also, it’s generally meant for websites.
 - gRPC also needs a web server.
-- Plain TCP means writing everything ourselves reconnecting, checking who’s still connected, logging in etc. That’s a lot of extra work and a lot more things that can go wrong.
+- Plain TCP means writing everything ourselves: reconnecting, checking who’s still connected, logging in etc. That’s a lot of extra work and a lot more things that can go wrong.
 
 **The downside:** MQTT uses text names for its channels, so if someone spells one wrong it’ll only break when you run it. To stop that, all the channel names are made in one place, and my tests check them.
 
@@ -42,7 +42,7 @@ For each one I’ve essentially asked, “does it do what the brief wants?” Th
 **Why Avalonia:**
 
 - It works on both Windows/Mac. Some of us are on Macs and some are on Windows, so it has to run on both.
-- The marking criteria asks for something “suitable for platform-independent desktop UIs” and this fits that .
+- The marking criteria asks for something “suitable for platform-independent desktop UIs” and this fits that.
 - It’s way easier to see 12 bills updating at once in a window than in a terminal.
 
 **Why not the others:**
