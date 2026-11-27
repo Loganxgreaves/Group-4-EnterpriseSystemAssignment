@@ -79,10 +79,7 @@ public class MeterConnectionTests
         Assert.Equal(0, server.Sessions.ConnectedCount);
     }
 
-    // Skipped until the client is fixed: when nothing is listening, MeterMqttConnection lets an
-    // OperationCanceledException ("MQTT connect canceled") escape instead of a TemporaryTransportException,
-    // so MeterRunner stops instead of retrying. Remove the Skip once ConnectAsync wraps that case.
-    [Fact(Skip = "Known client bug: a refused connection surfaces as OperationCanceledException instead of TemporaryTransportException.")]
+    [Fact]
     public async Task NoServerRunningIsAProblemWorthRetrying()
     {
         int portWithNothingOnIt = PortFinder.GetFreePort();

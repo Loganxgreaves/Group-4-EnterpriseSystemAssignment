@@ -34,6 +34,12 @@ public sealed class ServerHarness : IAsyncDisposable
         get { return _composition.Sessions; }
     }
 
+    // What the server uses to send bills, errors and grid alerts to meters.
+    public IMeterPublisher Publisher
+    {
+        get { return _composition.Publisher; }
+    }
+
     public bool IsRunning
     {
         get { return _composition.Broker.IsRunning; }
