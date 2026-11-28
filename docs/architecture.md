@@ -108,11 +108,136 @@ claimed by this document.
 
 ## 6. Sequence diagrams
 
-To be completed with the server routing and billing flow.
+### 6.1 A meter connects, then asks for its last bill
 
-## 7. State diagrams
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Host as ClientHost
+    participant Runner as MeterRunner
+    participant Conn as MeterMqttConnection
+    participant Broker as MeterBrokerHost
+    participant Auth as ApiKeyAuthenticator
+    participant Ses as MeterSessionTracker
+    participant Pub as MqttMessagePublisher
 
-To be completed with the connection state model.
+    Host->>Host: create one connection and one runner per meter, MTR-0001 to MTR-0012
+    Host->>Runner: RunAsync()
+    Runner->>Runner: StartConnecting()
+    Runner->>Conn: ConnectAsync()
+    Conn->>Broker: CONNECT clientId = meterId, username = meterId, password = API key
+    Broker->>Auth: Authenticate(meterId, key)
+    alt the key is wrong, or id and username disagree
+        Auth-->>Broker: false
+        Broker-->>Conn: CONNACK BadUserNameOrPassword
+        Conn-->>Runner: PermanentConnectionRefusedException
+        Note over Runner: reported and not retried, because a wrong key does not fix itself
+    else the meter is known
+        Auth-->>Broker: true
+        Broker->>Ses: Open(meterId, endpoint)
+        Broker-->>Conn: CONNACK Success
+        Conn->>Broker: SUBSCRIBE MTR-nnnn/bill, QoS 1
+        Conn->>Broker: SUBSCRIBE grid/alerts, QoS 1
+        Conn->>Broker: PUBLISH MTR-nnnn/bill/get
+        Broker->>Pub: PublishBillAsync(latest stored bill)
+        alt this meter has been billed before
+            Pub-->>Conn: MTR-nnnn/bill, retained
+            Note over Conn: the panel opens on the last known amount due
+        else first time this meter connects
+            Note over Pub: no stored bill, so nothing is published and nothing arrives
+        end
+        Runner->>Runner: ConnectionSucceeded()
+    end
+```
+
+### 6.2 A reading becomes a bill
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Gen as ReadingGenerator
+    participant Runner as MeterRunner
+    participant Conn as MeterMqttConnection
+    participant Broker as MeterBrokerHost
+    participant Router as TopicRouter
+    participant H as MeterReadingHandler
+    participant Store as InMemoryRepositories
+    participant Bill as BillingService
+    participant Pub as MqttMessagePublisher
+
+    Note over Gen: the next reading arrives after a random 15 to 60 seconds
+    Gen-->>Runner: MeterReadingDraft
+    Runner->>Conn: SendReadingAsync(draft)
+    Conn->>Broker: PUBLISH MTR-0001/reading, JSON
+    Broker->>Router: RouteAsync(clientId, topic, payload)
+    Router->>Router: TopicContext.TryParse(topic)
+    alt the topic is unknown, or belongs to another meter
+        Router->>Pub: PublishErrorAsync(UNKNOWN_TOPIC or NOT_AUTHORISED)
+        Pub-->>Conn: MTR-0001/error
+    else the topic belongs to this meter
+        Router->>H: HandleAsync(context, payload)
+        H->>H: MeterJson.TryDeserialize ReadingSubmit
+        alt the payload is not readable JSON
+            H->>Pub: PublishErrorAsync(MALFORMED_MESSAGE)
+            Pub-->>Conn: MTR-0001/error
+        else the payload parses
+            H->>Store: GetByIdAsync(meterId), GetLatestAsync(meterId)
+            H->>H: MeterReadingValidator.GetErrorCode(reading, previous)
+            alt the sequence did not increase, or the register fell
+                H->>Store: SaveAsync(outcome, Accepted = false)
+                H->>Pub: PublishErrorAsync(STALE_REGISTER)
+                Pub-->>Conn: MTR-0001/error
+            else this is the meter's first reading
+                H->>Store: SaveAsync(reading), SaveAsync(outcome, Bill = null)
+                Note over H: there is no previous register to subtract, so nothing is priced yet
+            else the reading is accepted
+                H->>Bill: CreateBill(meter, previous, current)
+                Bill-->>H: Bill, energy plus standing charge plus VAT
+                H->>Store: SaveAsync(reading), SaveAsync(outcome, Bill)
+                H->>Pub: PublishBillAsync(BillPayloadMapper.ToBillPayload(bill))
+                Pub->>Broker: PUBLISH MTR-0001/bill, retained
+                Broker-->>Conn: delivered on the bill subscription
+                Conn-->>Runner: BillReceived(payload)
+                Note over Runner: MeterPanelViewModel shows the new amount due
+            end
+        end
+    end
+```
+
+### 6.3 A grid alert reaches all twelve meters
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Timer as GridAlertPublisher
+    participant Pub as MqttMessagePublisher
+    participant Broker as MeterBrokerHost
+    participant Meters as MTR-0001 to MTR-0012
+
+    Timer->>Timer: next tick of the 20 second PeriodicTimer
+    Timer->>Timer: take the next severity in the rotation: Advisory, Warning, Critical
+    Timer->>Pub: PublishGridAlertAsync(alert)
+    Pub->>Broker: PUBLISH grid/alerts, not retained
+    Broker-->>Meters: one publication, delivered to every subscriber
+    Note over Meters: twelve independent subscriptions, one message
+```
+
+## 7. State diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> Disconnected
+    Disconnected --> Connecting: start
+    Connecting --> Connected: accepted
+    Connecting --> WaitingToRetry: temporary failure
+    Connecting --> Disconnected: refused or cancelled
+    Connected --> Degraded: readings stop
+    Connected --> Disconnected: connection lost
+    Degraded --> WaitingToRetry: recover
+    Degraded --> Disconnected: connection lost
+    WaitingToRetry --> Connecting: backoff elapsed
+    WaitingToRetry --> Disconnected: cancelled
+```
 
 ## 8. Domain and billing rules
 
