@@ -1,8 +1,4 @@
-# CI pipeline — issue #4 (P0, R4).
-# On every push and pull request: restore -> build (warnings are errors) -> test -> coverage artefact.
-# Runs on Ubuntu AND Windows, because at least one of the team is on Windows (team-plan §5, P0).
-# The job names below are what branch protection must require:
-#   "build and test (ubuntu-latest)" and "build and test (windows-latest)".
+# Builds the code and runs all the tests on Windows and Ubuntu every time someone pushes.
 
 name: CI
 

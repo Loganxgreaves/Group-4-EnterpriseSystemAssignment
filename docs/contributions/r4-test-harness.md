@@ -1,34 +1,31 @@
-# How to use the integration test harness
+# Using the test harness (R4)
 
-Owner: R4. Everything described here is in `tests/SmartMeter.Integration.Tests/Support/`. Only R4 edits that folder, so if you need something added, ask R4.
+All of this lives in `tests/SmartMeter.Integration.Tests/Support/`. Only I edit that folder, so just message me if you need something added.
 
-## Start a real server in a test
+## Starting a real server in a test
 
 ```csharp
 await using ServerHarness server = await ServerHarness.StartAsync();
 ```
 
-- The server starts on a **free port**, so no test ever hard-codes a port and tests can run side by side.
-- `await using` means the server is **always stopped**, even if the test fails. Never create one without it.
-- `server.Port` is the port to connect to. `server.Sessions` shows which meters are connected.
-- `await server.WaitForSessionCountAsync(n)` waits until exactly `n` meters are connected.
+It picks a free port for you (`server.Port`) and shuts the server down at the end of the test, even if the test fails. Always use `await using` with it.
 
-To check what the server passes on, give it a `RecordingHandler`:
+`server.Sessions` tells you which meters are connected, and `await server.WaitForSessionCountAsync(2)` waits until 2 meters are connected.
+
+If you want to see what the server receives, pass in a `RecordingHandler`:
 
 ```csharp
 RecordingHandler readings = new RecordingHandler(MeterTopicKind.Reading);
 await using ServerHarness server = await ServerHarness.StartAsync(new List<IInboundHandler> { readings });
-// ...send something...
-await readings.WaitForMessagesAsync(1);
 ```
 
 ## Test meters
 
-The test server knows twelve meters, `MTR-0001` to `MTR-0012`. Use `TestMeters.KeyFor("MTR-0003")` to get a meter's key, and `TestMeters.AllIds()` for the full list.
+The test server knows MTR-0001 to MTR-0012. `TestMeters.KeyFor("MTR-0003")` gives you that meter's key.
 
-## Send things a real meter never would
+## Sending rubbish on purpose
 
-`RawMqttClient` is a plain MQTT connection with no meter rules on top:
+`RawMqttClient` lets you send anything, like broken JSON or the wrong topic, and catch the error the server sends back:
 
 ```csharp
 using RawMqttClient client = new RawMqttClient();
@@ -38,15 +35,10 @@ await client.SendAsync("hello/world", "rubbish");
 ErrorPayload error = await client.WaitForErrorAsync();
 ```
 
-## Test a network that goes quiet
+## A server that never answers
 
-`SilentServer` accepts connections but never replies. Point a meter at `silentServer.Port` to check it times out and treats it as something worth retrying.
+`SilentServer` accepts the connection but never replies. Point a meter at `silentServer.Port` to test what happens when the network goes quiet.
 
-## Other helpers
+## If a test passes on its own but fails with the others
 
-- `PortFinder.GetFreePort()` gives a port nobody is using.
-- `Wait.UntilAsync(condition, description)` waits up to 5 seconds for something to become true, then fails the test with the description.
-
-## If a test passes alone but fails with the others
-
-It is nearly always a leftover server or two tests sharing a port. Check the test uses `await using` and never a fixed port number.
+It's almost always a server that wasn't shut down, or two tests using the same port. Check you've used `await using` and haven't typed a port number in.

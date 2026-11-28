@@ -1,5 +1,4 @@
-# .NET / Visual Studio / Rider / VS Code ignore file — issue #4 (P0, R4).
-# Replaces the old C/C++ template, which did not ignore bin/ and obj/.
+# Files git should ignore (build output, test results, IDE files)
 
 ## Build output
 [Bb]in/
@@ -57,7 +56,7 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-## Secrets — never commit these
+## Secrets - never commit these
 *.pfx
 *.key
 .env
