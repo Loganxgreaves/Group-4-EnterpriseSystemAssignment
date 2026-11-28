@@ -108,11 +108,189 @@ claimed by this document.
 
 ## 6. Sequence diagrams
 
-To be completed with the server routing and billing flow.
+Three interactions carry the system: a meter joining, a reading being priced, and an alert reaching every
+meter at once. The steps are numbered to match `how-it-fits-together.md`, so this document and the primer
+describe the same flow.
 
-## 7. State diagrams
+### 6.1 A meter connects, then asks for its last bill
 
-To be completed with the connection state model.
+`ClientHost` builds one `MeterMqttConnection` and one `MeterRunner` per configured meter, so twelve
+independent connections are opened, one per meter, before any reading is sent. Each authenticates with its
+own id and key.
+`MeterBrokerHost.OnValidatingConnectionAsync` refuses any client whose `clientId` and `username` disagree,
+so meter 7 cannot connect holding meter 3's key.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Host as ClientHost
+    participant Runner as MeterRunner
+    participant Conn as MeterMqttConnection
+    participant Broker as MeterBrokerHost
+    participant Auth as ApiKeyAuthenticator
+    participant Ses as MeterSessionTracker
+    participant Pub as MqttMessagePublisher
+
+    Host->>Host: create one connection and one runner per meter, MTR-0001 to MTR-0012
+    Host->>Runner: RunAsync()
+    Runner->>Runner: StartConnecting()
+    Runner->>Conn: ConnectAsync()
+    Conn->>Broker: CONNECT clientId = meterId, username = meterId, password = API key
+    Broker->>Auth: Authenticate(meterId, key)
+    alt the key is wrong, or id and username disagree
+        Auth-->>Broker: false
+        Broker-->>Conn: CONNACK BadUserNameOrPassword
+        Conn-->>Runner: PermanentConnectionRefusedException
+        Note over Runner: reported and not retried, because a wrong key does not fix itself
+    else the meter is known
+        Auth-->>Broker: true
+        Broker->>Ses: Open(meterId, endpoint)
+        Broker-->>Conn: CONNACK Success
+        Conn->>Broker: SUBSCRIBE MTR-nnnn/bill, QoS 1
+        Conn->>Broker: SUBSCRIBE grid/alerts, QoS 1
+        Conn->>Broker: PUBLISH MTR-nnnn/bill/get
+        Broker->>Pub: PublishBillAsync(latest stored bill)
+        alt this meter has been billed before
+            Pub-->>Conn: MTR-nnnn/bill, retained
+            Note over Conn: the panel opens on the last known amount due
+        else first time this meter connects
+            Note over Pub: no stored bill, so nothing is published and nothing arrives
+        end
+        Runner->>Runner: ConnectionSucceeded()
+    end
+```
+
+The distinction between the two failures is the whole point of seam 3. A refused key is permanent: the
+runner reports it, the connection closes, the state settles at `Disconnected`, and no further attempt is
+made. A broker that is simply not running raises `TemporaryTransportException` instead, and the runner
+moves to `WaitingToRetry`, backs off, and tries again. §7 draws both paths.
+
+### 6.2 A reading becomes a bill
+
+A reading is checked at two different boundaries, by two different owners. `TopicRouter` asks whether this
+meter may publish on this topic at all. `MeterReadingHandler` asks whether the number itself is believable.
+Neither re-implements the other, and both answer with an `ErrorPayload` on the meter's own error topic.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Gen as ReadingGenerator
+    participant Runner as MeterRunner
+    participant Conn as MeterMqttConnection
+    participant Broker as MeterBrokerHost
+    participant Router as TopicRouter
+    participant H as MeterReadingHandler
+    participant Store as InMemoryRepositories
+    participant Bill as BillingService
+    participant Pub as MqttMessagePublisher
+
+    Note over Gen: the next reading arrives after a random 15 to 60 seconds
+    Gen-->>Runner: MeterReadingDraft
+    Runner->>Conn: SendReadingAsync(draft)
+    Conn->>Broker: PUBLISH MTR-0001/reading, JSON
+    Broker->>Router: RouteAsync(clientId, topic, payload)
+    Router->>Router: TopicContext.TryParse(topic)
+    alt the topic is unknown, or belongs to another meter
+        Router->>Pub: PublishErrorAsync(UNKNOWN_TOPIC or NOT_AUTHORISED)
+        Pub-->>Conn: MTR-0001/error
+    else the topic belongs to this meter
+        Router->>H: HandleAsync(context, payload)
+        H->>H: MeterJson.TryDeserialize ReadingSubmit
+        alt the payload is not readable JSON
+            H->>Pub: PublishErrorAsync(MALFORMED_MESSAGE)
+            Pub-->>Conn: MTR-0001/error
+        else the payload parses
+            H->>Store: GetByIdAsync(meterId), GetLatestAsync(meterId)
+            H->>H: MeterReadingValidator.GetErrorCode(reading, previous)
+            alt the sequence did not increase, or the register fell
+                H->>Store: SaveAsync(outcome, Accepted = false)
+                H->>Pub: PublishErrorAsync(STALE_REGISTER)
+                Pub-->>Conn: MTR-0001/error
+            else this is the meter's first reading
+                H->>Store: SaveAsync(reading), SaveAsync(outcome, Bill = null)
+                Note over H: there is no previous register to subtract, so nothing is priced yet
+            else the reading is accepted
+                H->>Bill: CreateBill(meter, previous, current)
+                Bill-->>H: Bill, energy plus standing charge plus VAT
+                H->>Store: SaveAsync(reading), SaveAsync(outcome, Bill)
+                H->>Pub: PublishBillAsync(BillPayloadMapper.ToBillPayload(bill))
+                Pub->>Broker: PUBLISH MTR-0001/bill, retained
+                Broker-->>Conn: delivered on the bill subscription
+                Conn-->>Runner: BillReceived(payload)
+                Note over Runner: MeterPanelViewModel shows the new amount due
+            end
+        end
+    end
+```
+
+The two inner branches are the requirement, not an edge case. A meter that has never been billed gets an
+acknowledgement and no bill, because there is no previous register to subtract; the first bill therefore
+arrives on the second reading, which is why a demo needs a minute of patience rather than an instant
+number. The pricing steps are also the only place money is calculated, and `BillingService` is the only
+class that does it, so the billing rules can be tested without a broker and the handler can be tested with
+a stub `IBillingService`.
+
+### 6.3 A grid alert reaches all twelve meters
+
+`GridAlertPublisher` is a hosted service on a twenty-second timer. It rotates one fixed array of three
+alerts, so every severity is seen inside a minute and nothing random decides what the demo shows. The
+alert is published once, to `grid/alerts`, and the broker fans it out; the server never loops over its own
+sessions.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Timer as GridAlertPublisher
+    participant Pub as MqttMessagePublisher
+    participant Broker as MeterBrokerHost
+    participant Meters as MTR-0001 to MTR-0012
+
+    Timer->>Timer: next tick of the 20 second PeriodicTimer
+    Timer->>Timer: take the next severity in the rotation: Advisory, Warning, Critical
+    Timer->>Pub: PublishGridAlertAsync(alert)
+    Pub->>Broker: PUBLISH grid/alerts, not retained
+    Broker-->>Meters: one publication, delivered to every subscriber
+    Note over Meters: twelve independent subscriptions, one message
+```
+
+One publication reaching twelve connections is the property that makes this cheap, and it is the concrete
+reason MQTT won over a request and response transport (ADR-001). It is also why the alert is not
+retained: a meter connecting afterwards should not open on a grid fault that has already passed.
+
+## 7. State diagram
+
+`ConnectionStateMachine` is the only thing that decides what a valid connection state is, and `MeterRunner`
+is the only thing that calls it. Any transition not drawn below throws `InvalidOperationException`, which
+is what stops a lost connection from being reported as an established one.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Disconnected
+    Disconnected --> Connecting: start
+    Connecting --> Connected: accepted
+    Connecting --> WaitingToRetry: temporary failure
+    Connecting --> Disconnected: refused or cancelled
+    Connected --> Degraded: readings stop
+    Connected --> Disconnected: connection lost
+    Degraded --> WaitingToRetry: recover
+    Degraded --> Disconnected: connection lost
+    WaitingToRetry --> Connecting: backoff elapsed
+    WaitingToRetry --> Disconnected: cancelled
+```
+
+The labels are the behaviour, not the method names. `StartConnecting`, `ConnectionSucceeded`,
+`ConnectionFailed`, `ConnectionDegraded` and `ConnectionDisconnected` are the calls `MeterRunner` makes;
+which state admits which call is the switch in `ConnectionStateMachine.TransitionTo`.
+
+`Degraded` exists for one case: readings were flowing and then stopped. `MeterRunner` moves `Connected` to
+`Degraded` and immediately on to `WaitingToRetry`, but the intermediate state is what lets the panel keep
+showing the last bill and call it stale, instead of blanking the screen (issue #27).
+
+The delay before `WaitingToRetry` becomes `Connecting` again comes from `RetryPolicy`: `2 ^ attempt`
+seconds plus up to one second of jitter, with the attempt number capped at 39. Without the jitter all
+twelve meters would retry in lockstep and hit a recovering broker with the same burst that knocked it
+over. A refused key never reaches `WaitingToRetry`, because it is not temporary, so a wrong credential
+produces one line in the log rather than a retry loop.
 
 ## 8. Domain and billing rules
 
