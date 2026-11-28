@@ -108,17 +108,7 @@ claimed by this document.
 
 ## 6. Sequence diagrams
 
-Three interactions carry the system: a meter joining, a reading being priced, and an alert reaching every
-meter at once. The steps are numbered to match `how-it-fits-together.md`, so this document and the primer
-describe the same flow.
-
 ### 6.1 A meter connects, then asks for its last bill
-
-`ClientHost` builds one `MeterMqttConnection` and one `MeterRunner` per configured meter, so twelve
-independent connections are opened, one per meter, before any reading is sent. Each authenticates with its
-own id and key.
-`MeterBrokerHost.OnValidatingConnectionAsync` refuses any client whose `clientId` and `username` disagree,
-so meter 7 cannot connect holding meter 3's key.
 
 ```mermaid
 sequenceDiagram
@@ -160,16 +150,7 @@ sequenceDiagram
     end
 ```
 
-The distinction between the two failures is the whole point of seam 3. A refused key is permanent: the
-runner reports it, the connection closes, the state settles at `Disconnected`, and no further attempt is
-made. A broker that is simply not running raises `TemporaryTransportException` instead, and the runner
-moves to `WaitingToRetry`, backs off, and tries again. §7 draws both paths.
-
 ### 6.2 A reading becomes a bill
-
-A reading is checked at two different boundaries, by two different owners. `TopicRouter` asks whether this
-meter may publish on this topic at all. `MeterReadingHandler` asks whether the number itself is believable.
-Neither re-implements the other, and both answer with an `ErrorPayload` on the meter's own error topic.
 
 ```mermaid
 sequenceDiagram
@@ -223,19 +204,7 @@ sequenceDiagram
     end
 ```
 
-The two inner branches are the requirement, not an edge case. A meter that has never been billed gets an
-acknowledgement and no bill, because there is no previous register to subtract; the first bill therefore
-arrives on the second reading, which is why a demo needs a minute of patience rather than an instant
-number. The pricing steps are also the only place money is calculated, and `BillingService` is the only
-class that does it, so the billing rules can be tested without a broker and the handler can be tested with
-a stub `IBillingService`.
-
 ### 6.3 A grid alert reaches all twelve meters
-
-`GridAlertPublisher` is a hosted service on a twenty-second timer. It rotates one fixed array of three
-alerts, so every severity is seen inside a minute and nothing random decides what the demo shows. The
-alert is published once, to `grid/alerts`, and the broker fans it out; the server never loops over its own
-sessions.
 
 ```mermaid
 sequenceDiagram
@@ -253,15 +222,7 @@ sequenceDiagram
     Note over Meters: twelve independent subscriptions, one message
 ```
 
-One publication reaching twelve connections is the property that makes this cheap, and it is the concrete
-reason MQTT won over a request and response transport (ADR-001). It is also why the alert is not
-retained: a meter connecting afterwards should not open on a grid fault that has already passed.
-
 ## 7. State diagram
-
-`ConnectionStateMachine` is the only thing that decides what a valid connection state is, and `MeterRunner`
-is the only thing that calls it. Any transition not drawn below throws `InvalidOperationException`, which
-is what stops a lost connection from being reported as an established one.
 
 ```mermaid
 stateDiagram-v2
@@ -277,20 +238,6 @@ stateDiagram-v2
     WaitingToRetry --> Connecting: backoff elapsed
     WaitingToRetry --> Disconnected: cancelled
 ```
-
-The labels are the behaviour, not the method names. `StartConnecting`, `ConnectionSucceeded`,
-`ConnectionFailed`, `ConnectionDegraded` and `ConnectionDisconnected` are the calls `MeterRunner` makes;
-which state admits which call is the switch in `ConnectionStateMachine.TransitionTo`.
-
-`Degraded` exists for one case: readings were flowing and then stopped. `MeterRunner` moves `Connected` to
-`Degraded` and immediately on to `WaitingToRetry`, but the intermediate state is what lets the panel keep
-showing the last bill and call it stale, instead of blanking the screen (issue #27).
-
-The delay before `WaitingToRetry` becomes `Connecting` again comes from `RetryPolicy`: `2 ^ attempt`
-seconds plus up to one second of jitter, with the attempt number capped at 39. Without the jitter all
-twelve meters would retry in lockstep and hit a recovering broker with the same burst that knocked it
-over. A refused key never reaches `WaitingToRetry`, because it is not temporary, so a wrong credential
-produces one line in the log rather than a retry loop.
 
 ## 8. Domain and billing rules
 
