@@ -6,7 +6,7 @@ The system accepts readings from simulated meters and sends each meter its lates
 
 ## 2. Scope
 
-The current contract defines meter readings, bill requests and responses, errors, and grid alerts. Billing rules, persistence behavior, and deployment details are specified as their implementations land.
+The current contract defines meter readings, bill requests and responses, errors, and grid alerts. Billing rules are in §8, storage in §9, concurrency in §11, deployment in §13, and the requirement-to-evidence mapping in §15.
 
 ## 3. Constraints
 
@@ -251,11 +251,45 @@ The topic builder accepts only `MTR-` followed by four ASCII digits. The parser 
 
 ### 8.3 Tariff calculation
 
-To be completed with the billing implementation.
+A tariff is three numbers, read from configuration (`Billing` in `src/SmartMeter.Server/appsettings.json`) into `BillingOptions`: `PricePencePerKWh` (default 28.5), `StandingChargePencePerDay` (default 53) and `VatRate` (default 0.05). `BillingService` is given the options and nothing else, so a different tariff is a configuration change, not a code change.
+
+- **Energy** for a billing interval is `periodKwh × PricePencePerKWh`, rounded to pence.
+- **Standing charge** is `StandingChargePencePerDay × days`, where
+  `days = Math.Max(1, ceil((current.ReadAtUtc − previous.ReadAtUtc).TotalDays))`. A partial day is charged as a whole day, and there is always at least one day.
+- **Bands.** Every bill carries exactly one band, `Standard`, with window `00:00-24:00`, because the tariff is single-rate. The `bands` array in `BillPayload` exists so a multi-band tariff would be a data change rather than a wire change. A time-of-use split (Economy 7) is **not implemented**; see the gaps in §15.
 
 ### 8.4 Billing calculation
 
-To be completed with the billing implementation.
+All amounts are pence, held as `decimal`, rounded once per line to two places with `MidpointRounding.AwayFromZero`. The order matters because each published line has to add up to the published total:
+
+```text
+periodKwh   = current.RegisterKwh − previous.RegisterKwh      (≥ 0, validated in §8.2)
+days        = max(1, ceil((current.ReadAtUtc − previous.ReadAtUtc).TotalDays))
+energyPence = round(periodKwh × PricePencePerKWh)
+standing    = round(StandingChargePencePerDay × days)
+netAmount   = energyPence + standing
+vatPence    = round(netAmount × VatRate)                      (VAT on the net, not on energy alone)
+amountDue   = netAmount + vatPence
+```
+
+`effectivePencePerKwh` is `round(energyPence ÷ periodKwh)` when `periodKwh > 0` and `0` otherwise. It is derived for display only; it is never used to recompute a charge.
+
+**Worked example.** Register 100.0 kWh to 112.5 kWh over exactly 7 days, at 28.5p/kWh, 53p/day and 5% VAT:
+
+| Line | Working | Pence |
+|---|---|---|
+| period | 112.5 − 100.0 | 12.5 kWh |
+| energy | 12.5 × 28.5 | 356.25 |
+| standing charge | 53 × 7 days | 371.00 |
+| net | 356.25 + 371.00 | 727.25 |
+| VAT | 5% of 727.25 = 36.3625 | 36.36 |
+| **amount due** | 727.25 + 36.36 | **763.61** |
+
+**Zero-energy example.** 100.0 kWh to 100.0 kWh over one day: energy 0.00, standing charge 53.00, VAT 2.65, amount due 55.65. A meter that reports but does not consume still owes the standing charge, which is why the first bill in a fresh demo is mostly standing charge.
+
+A register that moves backwards reaches `BillingService` as an `InvalidOperationException` guard, not as a bill. `MeterReadingValidator` (§8.2) is expected to have rejected it first; the throw exists so a future caller cannot silently bill negative energy.
+
+Both worked examples are asserted in `tests/SmartMeter.Server.Tests/Domain/BillingServiceTests.cs` (`BillsTheWorkedExampleFromTheArchitectureDoc`, `ChargesStandingAndVatWhenNothingWasUsed`), and the rounding and day-boundary rules in `BillingRulesTests.cs`.
 
 ## 9. Storage
 
@@ -300,11 +334,49 @@ The meter sends a `ReadingSubmit` after connecting. The server routes and valida
 
 ## 11. Concurrency model
 
-To be completed with the server implementation.
+**There is no thread per meter.** The threads that matter are: the host thread, the MQTTnet broker's own I/O and dispatch threads, one background thread for `GridAlertPublisher`, and — on the client — one task per meter plus the Avalonia UI thread.
+
+### Server
+
+`MeterBrokerHost` subscribes to four broker events. MQTTnet raises them on its own threads, and it may raise them **concurrently for different meters**. Every handler is therefore written to be:
+
+- **thread-safe**, holding no mutable state of its own — the mutable state lives in `MeterSessionTracker` (a `ConcurrentDictionary`) and in the repositories;
+- **non-blocking**, so a slow handler cannot stall the broker's dispatch loop for other meters;
+- **exception-safe**, because an exception escaping into MQTTnet's internals would surface as a broker fault rather than a meter error. `TopicRouter.RouteAsync` catches everything except `OperationCanceledException` and converts it into an `INTERNAL` error payload.
+
+`InMemoryRepositories` is registered once and shared behind all three repository interfaces (`Program.cs`), and every operation takes the same `lock (_gate)`. Each individual read or write is therefore atomic and visible to every other meter. Reads and writes are short dictionary and list operations, so contention between twelve meters is not measurable.
+
+The **known limit** is that a handler's *sequence* of operations is not one transaction. `MeterReadingHandler` reads the latest reading, validates against it, then saves — three separately-locked calls. Two readings arriving concurrently *for the same meter* could both see the same previous reading and both produce a bill. In the shipped system this cannot happen: each meter's `MeterRunner` sends one reading at a time and waits, and the sequence check in `MeterReadingValidator` rejects the second of any pair. It is a protectable assumption rather than an enforced invariant; a per-meter actor or queue (the plan's `MeterActor`) would enforce it, and is not implemented.
+
+**Startup order** is part of this model. Hosted services start in registration order in `Program.cs`, so `ServerComposition` — which starts the broker — is registered before `GridAlertPublisher`. The first alert therefore cannot be published into a broker that is not listening yet.
+
+**Shutdown.** `Ctrl+C` stops the host, which calls `ServerComposition.StopAsync` → `MeterBrokerHost.StopAsync` → the broker stops, raising disconnect events for every connected meter, then the log reports how many were still connected. The client sees an unclean disconnect, moves to `Degraded`, marks the last bill stale and retries with backoff.
+
+### Client
+
+Each of the twelve meters has its own `MeterMqttConnection`, its own socket and its own `MeterRunner`, which owns a `ConnectionStateMachine`. Twelve meters are twelve independent state machines; there is no shared mutable state between panels except the dashboard's alert collection.
+
+Nothing on a view model is mutated off the UI thread. `MeterRunner` raises events on whichever thread the connection used, and `MeterPanelViewModel` and `DashboardViewModel` immediately hand the update to `IUiDispatcher.Post`. In tests that seam is substituted with a dispatcher that runs inline, which is why view-model behaviour is testable without a window.
 
 ## 12. Pattern catalogue
 
-To be completed as the domain and transport boundaries are implemented.
+Patterns this repository **authors**, with the file that carries each one and the reason it earns its place:
+
+| Pattern | Where | Why it is there |
+|---|---|---|
+| **Adapter** | `Client.Core/Transport/MeterMqttConnection` behind `IMeterConnection` | MQTTnet's client API is confined to one file; the rest of the client — and every client test — depends on a five-member interface instead |
+| **Repository** | `Server/Storage/Repositories.cs` + `InMemoryRepositories` | Handlers talk to an interface, so storage can change without touching a handler, and tests get a fresh store per test |
+| **Composition root** | `Server/ServerComposition.cs`, `Program.cs`, `Client/Composition/ClientHost` | Every concrete type is constructed in one place; nothing news up its own dependencies |
+| **State machine** | `Client.Core/Runtime/ConnectionStateMachine` | Connect, degrade, retry and disconnect are transitions with legal moves, not a set of booleans that can contradict each other |
+| **Observer** | `BillReceived`, `GridAlertReceived`, `StateChanged` events | The server pushes; the client reacts. No polling anywhere in the system |
+| **Command / dispatch table** | `Messaging/TopicRouter` — `Dictionary<MeterTopicKind, IInboundHandler>` | One handler object per message kind, looked up at runtime. Adding a message type does not edit the router, and a duplicate registration throws at startup |
+| **Template method** | `Alerts/GridAlertPublisher : BackgroundService` | The host owns start, stop and cancellation; the subclass supplies only `ExecuteAsync` |
+| **Strategy** | `IBillingService`, `IMeterPublisher` | Behaviour is swappable at the seam — notably by tests, and by the alert publisher, which only needs a publisher |
+| **Guard clauses / fail-fast boundary** | `MeterJson.TryDeserialize` returning `false`, `ServerConfiguration.Load` validating the whole configuration, `MeterTopics` validating the meter id | Invalid input stops at the edge. Configuration errors are startup failures, not 3am failures |
+
+Patterns this repository **consumes rather than authors** — named here so nobody claims authorship of a library's design: the **Builder** pattern in MQTTnet's `MqttServerOptionsBuilder`, `MqttClientOptionsBuilder`, `MqttSubscribeOptionsBuilder` and `MqttApplicationMessageBuilder` (fluent, optional parts, terminal `Build()`), and the **Factory** pattern in `MqttServerFactory` / `MqttClientFactory`, which are the supported construction points for the broker and client objects.
+
+Deliberately **not** used: an ORM (the store is two dictionaries), a DI framework beyond `Microsoft.Extensions.DependencyInjection`'s own container, and any messaging abstraction above MQTTnet. Each would add a layer without a second implementation to justify it.
 
 ## 13. Deployment
 
@@ -320,7 +392,40 @@ Contract tests cover topic construction and parsing, malformed IDs, and DTO JSON
 
 ## 15. Traceability matrix
 
-To be completed against the final requirements.
+Every requirement from the brief's list, one row each, with the code that satisfies it and the test or recording that proves it. Where the evidence is a demonstration rather than an automated test, the row says so and says why. Rows with no evidence are listed as gaps at the end rather than quietly dropped.
+
+| # | Requirement | Code | Evidence |
+|---|---|---|---|
+| 1 | Client requires no user input; it is a display | `Client/Views/MeterPanelView.axaml`, `MainWindow.axaml` (no interactive controls) | Demonstrated on video; `DashboardViewModelTests.DashboardCanHoldTwelveDistinctMeterPanels` covers the twelve-panel model |
+| 2 | Meters authenticate securely | `Server/Security/ApiKeyHasher` (PBKDF2, SHA-256, 100k, per-meter salt), `ApiKeyAuthenticator`, `MeterBrokerHost.OnValidatingConnectionAsync` | `ApiKeyAuthenticatorTests.RefusesTheWrongKey`; `MeterConnectionTests.MeterWithTheWrongKeyIsRefusedForGoodAndGetsNoSession`; `MeterBrokerHostTests` (F2 gate) |
+| 3 | A refused meter gets no session | `MeterBrokerHost.OnValidatingConnectionAsync` sets `BadUserNameOrPassword` during CONNECT | `MeterConnectionTests.MeterWithTheWrongKeyIsRefusedForGoodAndGetsNoSession`, `MeterTheServerDoesNotKnowIsRefusedForGood` |
+| 4 | Each meter sends a reading every 15–60 seconds | `Client.Core/Generation/ReadingGenerator` | `ReadingGeneratorTests.GeneratedIntervalsAreBetweenFifteenAndSixtySeconds`, `ReadingStreamEmitsAfterTimerAndRegisterKeepsIncreasing` |
+| 5 | The client shows a live bill that updates | `Client.Core/ViewModels/MeterPanelViewModel.ApplyBill`, `Client.Core/Transport/MeterMqttConnection` | `DashboardViewModelTests.ApplyBillUpdatesTheMatchingMeter`, `MeterPanelExposesP4BillDisplayValuesWithoutChangingPenceAmounts`; demonstrated on video |
+| 6 | The client shows error messages rather than crashing | `MeterPanelViewModel.SetError`, `TransportExceptions` terminal-vs-retryable split | `MeterPanelRecoveryTests.KeepsBillStaleAfterDropUntilReconnectBillArrives`, `MeterRunnerTests.PermanentConnectionRefusalStopsWithoutRetrying`, `MeterMqttConnectionTests.UnavailableBrokerIsReportedAsTemporaryTransportFailure` |
+| 7 | The server serves many clients at once | `MeterBrokerHost`, `MeterSessionTracker`, broker options in `ServerComposition` | `AlertAndChurnTests.TwelveMetersCanConnectAndDisconnectRepeatedlyWithNoSessionsLeftOver`; demonstrated on video with twelve panels |
+| 8 | The server stores readings | `Server/Storage/Repositories.cs`, `InMemoryRepositories` | `InMemoryRepositoriesTests`, `MeterReadingHandlerTests.StoresTheReadingAndAnAcceptedOutcome` |
+| 9 | The server logs communication problems | `MeterBrokerHost` disconnect warnings, `TopicRouter` drop warnings, client `Console` retry logging | `TopicRouterTests.AnswersUnknownTopicsWithUnknownTopic`, `MalformedMessageTests.UnknownTopicGetsAnUnknownTopicErrorBack`, `MeterRunnerSessionTests.TimeoutIsRetriedAndLoggedAsAWarning` |
+| 10 | The server calculates a bill | `Domain/BillingService` with `BillingOptions` | `BillingServiceTests.BillsTheWorkedExampleFromTheArchitectureDoc`, `BillingRulesTests.VatIsChargedOnEnergyPlusStandingChargeNotJustEnergy`, `HalfPenniesRoundUp` |
+| 11 | The server pushes grid alerts to every client | `Alerts/GridAlertPublisher`, `Messaging/MqttMessagePublisher.PublishGridAlertAsync` | `AlertAndChurnTests.AGridAlertReachesAllTwelveMetersExactlyOnce`, `GridAlertPublisherTests.RotatesSeverityOnEachAlert`; demonstrated on video |
+| 12 | Clients start with existing readings | `ServerComposition.StartAsync` seeds a baseline reading per configured meter | `StartupReadingsTests.StartupSeedsEveryMeterAndTheFirstLiveReadingProducesABill`, `MeterReadingHandlerTests.StoresTheFirstReadingWithoutBillingIt` |
+| 13 | Twelve clients at once | `Client/Composition/ClientHost`, `--meters 12`, `appsettings.json` | `DashboardViewModelTests.DashboardCanHoldTwelveDistinctMeterPanels`, `AlertAndChurnTests`; demonstrated on video |
+| 14 | Messages are JSON, carried over MQTT | `Contracts/MeterJson`, `MeterTopics`, `Messages/*`; broker in `MeterBrokerHost` | `ProtocolContractTests` (one round-trip test per DTO plus `FieldNamesInTheJsonStartWithALowercaseLetter`), `ContractBoundaryTests.EveryMessageRoundTripsThroughSharedJson`, `MeterTopicsTests` |
+| 15 | A meter cannot read or write another meter's topic | `Messaging/TopicRouter.RouteAsync` (client id vs topic id) | `TopicRouterTests.AnswersAnotherMetersTopicWithNotAuthorisedOnTheSender` |
+| 16 | Malformed input does not take the server down | `MeterJson.TryDeserialize`, `TopicRouter` catch-all, `MeterReadingHandler` malformed branch | `MalformedMessageTests.BrokenJsonIsPassedToTheHandlerWithoutCrashingTheServer`, `ServerKeepsWorkingAfterReceivingRubbish`, `MeterReadingHandlerTests.AnswersAMalformedPayloadWithMalformedMessage` |
+| 17 | The client recovers when the server restarts, keeping the last bill marked stale | `MeterRunner` state machine + retry, `MeterPanelViewModel.MarkStale`, `BillGetHandler` resync on connect | `MeterRunnerSessionTests.RepeatedFailuresWaitOneThenTwoThenFourSeconds`, `MeterPanelRecoveryTests.KeepsBillStaleAfterDropUntilReconnectBillArrives`, `BillGetHandlerTests.PublishesTheStoredBill`; demonstrated on video |
+| 18 | A platform-independent desktop UI | `Client` (Avalonia) | Demonstrated on macOS; **Windows build and tests run in CI, but the UI has not been verified by eye on Windows** — see gaps |
+| 19 | Documented build and run instructions | `README.md`, `compose.yaml`, `src/SmartMeter.Server/Dockerfile` | Verified against a fresh clone on 2 December 2026: restore, `dotnet build`, 243 tests passing. Container path provided; see gaps |
+
+### Gaps, stated rather than smoothed over
+
+| Gap | Effect | What would close it |
+|---|---|---|
+| No TLS on the broker | The meter key crosses the wire in clear text inside CONNECT. Acceptable on loopback for a demo; not acceptable on a real network | TLS on the MQTT endpoint plus certificate validation on the client |
+| Single-rate tariff only | `bands` always contains one `Standard` entry; time-of-use pricing is unimplemented | Tariff bands as data plus a band-splitting calculator; `BillingRulesTests` already covers the day-boundary arithmetic |
+| Grid alerts are simulated | The alert *path* is real and tested; the *source* is a 20-second rotation of three canned messages | A monitor that counts meters whose last reading is older than a few cadence cycles and raises an alert past a threshold |
+| No UI verification on Windows | CI proves the client builds and its tests pass on `windows-latest`; nobody has looked at the window there | Screenshots of the same dashboard on both operating systems |
+| Storage is in memory | Readings, bills and retained messages are lost on restart; a reconnecting meter re-syncs only from what the store still holds | A durable repository behind the existing interfaces (§9) |
+| No per-meter serialisation of handler work | Two concurrent readings for one meter could both be billed (§11) | A per-meter actor or queue |
 
 ## 16. Technology decisions
 
