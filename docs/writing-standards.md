@@ -68,34 +68,11 @@ These are the rules a reader will notice. They exist because the documents drift
 - "Implemented" means there is code and a test. "Demonstrated" means there is a recording, and the row says
   why a test was impractical. "Gap" means neither, and the row says what would close it.
 
-## 3. References (APA 7th edition)
+## 3. References
 
-Reference list for the Word document. Author is the issuing organisation; when the organisation is also the
-publisher, the publisher is omitted (APA 7, §10.3).
-
-International Organization for Standardization. (2018a). *Risk management — Guidelines*
-    (ISO 31000:2018).
-
-International Organization for Standardization. (2018b). *Systems and software engineering — Life cycle
-    processes — Requirements engineering* (ISO/IEC/IEEE 29148:2018).
-
-International Organization for Standardization. (2019a). *Date and time — Representations for information
-    interchange — Part 1: Basic rules* (ISO 8601-1:2019).
-
-International Organization for Standardization. (2019b). *Systems and software engineering — Content of
-    life-cycle information items (documentation)* (ISO/IEC/IEEE 15289:2019).
-
-International Organization for Standardization. (2021). *Software and systems engineering — Software testing —
-    Part 3: Test documentation* (ISO/IEC/IEEE 29119-3:2021).
-
-International Organization for Standardization. (2022a). *Software, systems and enterprise — Architecture
-    description* (ISO/IEC/IEEE 42010:2022).
-
-International Organization for Standardization. (2022b). *Systems and software engineering — Vocabulary*
-    (ISO/IEC/IEEE 24765:2017).
-
-International Organization for Standardization. (2023). *Plain language — Part 1: Governing principles and
-    guidelines* (ISO 24495-1:2023).
+The APA 7th edition reference list lives in [`references.md`](references.md), so there is one list to paste into
+the Word document and one list to cite from here. That file also records which document cites which standard,
+and the checks to run before submitting (edition years, catalogue numbers, DOIs, hanging indent).
 
 **In-text citation.** First mention gives the full name and abbreviation, then the abbreviation with the year:
 
@@ -105,13 +82,13 @@ International Organization for Standardization. (2023). *Plain language — Part
 > Each requirement carries an identifier and a trace to evidence (ISO, 2018b).
 
 **Before submitting:** confirm each standard's edition year and catalogue number against the ISO catalogue or
-the library's copy, and add the DOI if one is listed. Years and part numbers are the part of a reference that
-markers check, and a wrong one is worse than a missing one.
+the library's copy, and add the DOI if one is listed. The full list, the citations and the pre-submission
+checks are in [`references.md`](references.md).
 
 ## 4. What this changes in practice
 
 - `architecture.md` gains a four-line header (purpose, audience, scope, status) and states, per view, which
   concern it answers. No content is thrown away.
-- `§15` rows keep their numbers and become `R-01` … `R-19`; the Word document and the video quote the same IDs.
+- `§15` rows are identified as `R-01` … `R-19`; the Word document and the video quote the same IDs.
 - The Word document gets the references above, plus the statement that we followed structure, not conformance.
 - Prose gets shorter. The standards are cited to justify the house rules, not to decorate the document.
