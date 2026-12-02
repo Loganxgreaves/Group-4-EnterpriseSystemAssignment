@@ -1,5 +1,16 @@
 # Architecture
 
+*Purpose:* record the shared wire contract, the decisions that determine the project boundaries, and the
+evidence that each requirement is met.
+*Audience:* the project team, and an assessor reading the submission without the repository open beside them.
+*Scope:* architecture, contracts, domain and billing rules, storage, concurrency, deployment and traceability.
+Implementation detail stays in the code.
+*Status:* current as at 2026-12-02; the limitations in §15 are deliberate and unfinished, not oversights.
+
+This document is structured after ISO/IEC/IEEE 15289:2019 for its header and ISO/IEC/IEEE 42010:2022 for its
+views — each view says which concern it answers. It does not claim conformance to either. Reference list:
+[`references.md`](references.md).
+
 ## 1. Purpose
 
 The system accepts readings from simulated meters and sends each meter its latest bill. This document records the shared wire contract and the decisions that determine the project boundaries.
@@ -107,6 +118,9 @@ the interface, its call sites, and the in-memory implementation. No meeting anno
 claimed by this document.
 
 ## 6. Sequence diagrams
+
+The three views below answer, in order, the concerns of a meter establishing itself and resynchronising its
+bill, of a reading becoming a bill, and of one alert reaching every meter without being asked for (ISO, 2022).
 
 ### 6.1 A meter connects, then asks for its last bill
 
@@ -223,6 +237,9 @@ sequenceDiagram
 ```
 
 ## 7. State diagram
+
+One view, answering the client's concern about what a single meter's connection can do next: the states it can
+be in, the transitions it is allowed, and the one that must be refused (ISO, 2022).
 
 ```mermaid
 stateDiagram-v2
@@ -388,33 +405,36 @@ Containers over "install the broker yourself", because the port, the address and
 
 ## 14. Testing
 
-Contract tests cover topic construction and parsing, malformed IDs, and DTO JSON round trips. Server and client tests exercise their own behavior behind the shared contract.
+Contract tests cover topic construction and parsing, malformed IDs, and DTO JSON round trips. Server and client
+tests exercise their own behavior behind the shared contract. Test names are used as the evidence column in
+§15, in the form ISO/IEC/IEEE 29119-3:2021 describes: an identifier, the input, the expected result, and the
+result actually observed (ISO, 2021). Full suite: 243 tests, 124 server, 55 client core, 64 integration.
 
 ## 15. Traceability matrix
 
-Every requirement from the brief's list, one row each, with the code that satisfies it and the test or recording that proves it. Where the evidence is a demonstration rather than an automated test, the row says so and says why. Rows with no evidence are listed as gaps at the end rather than quietly dropped.
+Every requirement from the brief's list, one row each, with the code that satisfies it and the test or recording that proves it. Rows are identified as `R-01` to `R-19` so the Word document and the video can cite the same number, and each row traces backwards to its source and forwards to evidence (ISO, 2018). Where the evidence is a demonstration rather than an automated test, the row says so and says why. Rows with no evidence are listed as gaps at the end rather than quietly dropped.
 
-| # | Requirement | Code | Evidence |
+| ID | Requirement | Code | Evidence |
 |---|---|---|---|
-| 1 | Client requires no user input; it is a display | `Client/Views/MeterPanelView.axaml`, `MainWindow.axaml` (no interactive controls) | Demonstrated on video; `DashboardViewModelTests.DashboardCanHoldTwelveDistinctMeterPanels` covers the twelve-panel model |
-| 2 | Meters authenticate securely | `Server/Security/ApiKeyHasher` (PBKDF2, SHA-256, 100k, per-meter salt), `ApiKeyAuthenticator`, `MeterBrokerHost.OnValidatingConnectionAsync` | `ApiKeyAuthenticatorTests.RefusesTheWrongKey`; `MeterConnectionTests.MeterWithTheWrongKeyIsRefusedForGoodAndGetsNoSession`; `MeterBrokerHostTests` (F2 gate) |
-| 3 | A refused meter gets no session | `MeterBrokerHost.OnValidatingConnectionAsync` sets `BadUserNameOrPassword` during CONNECT | `MeterConnectionTests.MeterWithTheWrongKeyIsRefusedForGoodAndGetsNoSession`, `MeterTheServerDoesNotKnowIsRefusedForGood` |
-| 4 | Each meter sends a reading every 15–60 seconds | `Client.Core/Generation/ReadingGenerator` | `ReadingGeneratorTests.GeneratedIntervalsAreBetweenFifteenAndSixtySeconds`, `ReadingStreamEmitsAfterTimerAndRegisterKeepsIncreasing` |
-| 5 | The client shows a live bill that updates | `Client.Core/ViewModels/MeterPanelViewModel.ApplyBill`, `Client.Core/Transport/MeterMqttConnection` | `DashboardViewModelTests.ApplyBillUpdatesTheMatchingMeter`, `MeterPanelExposesP4BillDisplayValuesWithoutChangingPenceAmounts`; demonstrated on video |
-| 6 | The client shows error messages rather than crashing | `MeterPanelViewModel.SetError`, `TransportExceptions` terminal-vs-retryable split | `MeterPanelRecoveryTests.KeepsBillStaleAfterDropUntilReconnectBillArrives`, `MeterRunnerTests.PermanentConnectionRefusalStopsWithoutRetrying`, `MeterMqttConnectionTests.UnavailableBrokerIsReportedAsTemporaryTransportFailure` |
-| 7 | The server serves many clients at once | `MeterBrokerHost`, `MeterSessionTracker`, broker options in `ServerComposition` | `AlertAndChurnTests.TwelveMetersCanConnectAndDisconnectRepeatedlyWithNoSessionsLeftOver`; demonstrated on video with twelve panels |
-| 8 | The server stores readings | `Server/Storage/Repositories.cs`, `InMemoryRepositories` | `InMemoryRepositoriesTests`, `MeterReadingHandlerTests.StoresTheReadingAndAnAcceptedOutcome` |
-| 9 | The server logs communication problems | `MeterBrokerHost` disconnect warnings, `TopicRouter` drop warnings, client `Console` retry logging | `TopicRouterTests.AnswersUnknownTopicsWithUnknownTopic`, `MalformedMessageTests.UnknownTopicGetsAnUnknownTopicErrorBack`, `MeterRunnerSessionTests.TimeoutIsRetriedAndLoggedAsAWarning` |
-| 10 | The server calculates a bill | `Domain/BillingService` with `BillingOptions` | `BillingServiceTests.BillsTheWorkedExampleFromTheArchitectureDoc`, `BillingRulesTests.VatIsChargedOnEnergyPlusStandingChargeNotJustEnergy`, `HalfPenniesRoundUp` |
-| 11 | The server pushes grid alerts to every client | `Alerts/GridAlertPublisher`, `Messaging/MqttMessagePublisher.PublishGridAlertAsync` | `AlertAndChurnTests.AGridAlertReachesAllTwelveMetersExactlyOnce`, `GridAlertPublisherTests.RotatesSeverityOnEachAlert`; demonstrated on video |
-| 12 | Clients start with existing readings | `ServerComposition.StartAsync` seeds a baseline reading per configured meter | `StartupReadingsTests.StartupSeedsEveryMeterAndTheFirstLiveReadingProducesABill`, `MeterReadingHandlerTests.StoresTheFirstReadingWithoutBillingIt` |
-| 13 | Twelve clients at once | `Client/Composition/ClientHost`, `--meters 12`, `appsettings.json` | `DashboardViewModelTests.DashboardCanHoldTwelveDistinctMeterPanels`, `AlertAndChurnTests`; demonstrated on video |
-| 14 | Messages are JSON, carried over MQTT | `Contracts/MeterJson`, `MeterTopics`, `Messages/*`; broker in `MeterBrokerHost` | `ProtocolContractTests` (one round-trip test per DTO plus `FieldNamesInTheJsonStartWithALowercaseLetter`), `ContractBoundaryTests.EveryMessageRoundTripsThroughSharedJson`, `MeterTopicsTests` |
-| 15 | A meter cannot read or write another meter's topic | `Messaging/TopicRouter.RouteAsync` (client id vs topic id) | `TopicRouterTests.AnswersAnotherMetersTopicWithNotAuthorisedOnTheSender` |
-| 16 | Malformed input does not take the server down | `MeterJson.TryDeserialize`, `TopicRouter` catch-all, `MeterReadingHandler` malformed branch | `MalformedMessageTests.BrokenJsonIsPassedToTheHandlerWithoutCrashingTheServer`, `ServerKeepsWorkingAfterReceivingRubbish`, `MeterReadingHandlerTests.AnswersAMalformedPayloadWithMalformedMessage` |
-| 17 | The client recovers when the server restarts, keeping the last bill marked stale | `MeterRunner` state machine + retry, `MeterPanelViewModel.MarkStale`, `BillGetHandler` resync on connect | `MeterRunnerSessionTests.RepeatedFailuresWaitOneThenTwoThenFourSeconds`, `MeterPanelRecoveryTests.KeepsBillStaleAfterDropUntilReconnectBillArrives`, `BillGetHandlerTests.PublishesTheStoredBill`; demonstrated on video |
-| 18 | A platform-independent desktop UI | `Client` (Avalonia) | Demonstrated on macOS; **Windows build and tests run in CI, but the UI has not been verified by eye on Windows** — see gaps |
-| 19 | Documented build and run instructions | `README.md`, `compose.yaml`, `src/SmartMeter.Server/Dockerfile` | Verified against a fresh clone on 2 December 2026: restore, `dotnet build`, 243 tests passing. Container path provided; see gaps |
+| R-01 | Client requires no user input; it is a display | `Client/Views/MeterPanelView.axaml`, `MainWindow.axaml` (no interactive controls) | Demonstrated on video; `DashboardViewModelTests.DashboardCanHoldTwelveDistinctMeterPanels` covers the twelve-panel model |
+| R-02 | Meters authenticate securely | `Server/Security/ApiKeyHasher` (PBKDF2, SHA-256, 100k, per-meter salt), `ApiKeyAuthenticator`, `MeterBrokerHost.OnValidatingConnectionAsync` | `ApiKeyAuthenticatorTests.RefusesTheWrongKey`; `MeterConnectionTests.MeterWithTheWrongKeyIsRefusedForGoodAndGetsNoSession`; `MeterBrokerHostTests` (F2 gate) |
+| R-03 | A refused meter gets no session | `MeterBrokerHost.OnValidatingConnectionAsync` sets `BadUserNameOrPassword` during CONNECT | `MeterConnectionTests.MeterWithTheWrongKeyIsRefusedForGoodAndGetsNoSession`, `MeterTheServerDoesNotKnowIsRefusedForGood` |
+| R-04 | Each meter sends a reading every 15–60 seconds | `Client.Core/Generation/ReadingGenerator` | `ReadingGeneratorTests.GeneratedIntervalsAreBetweenFifteenAndSixtySeconds`, `ReadingStreamEmitsAfterTimerAndRegisterKeepsIncreasing` |
+| R-05 | The client shows a live bill that updates | `Client.Core/ViewModels/MeterPanelViewModel.ApplyBill`, `Client.Core/Transport/MeterMqttConnection` | `DashboardViewModelTests.ApplyBillUpdatesTheMatchingMeter`, `MeterPanelExposesP4BillDisplayValuesWithoutChangingPenceAmounts`; demonstrated on video |
+| R-06 | The client shows error messages rather than crashing | `MeterPanelViewModel.SetError`, `TransportExceptions` terminal-vs-retryable split | `MeterPanelRecoveryTests.KeepsBillStaleAfterDropUntilReconnectBillArrives`, `MeterRunnerTests.PermanentConnectionRefusalStopsWithoutRetrying`, `MeterMqttConnectionTests.UnavailableBrokerIsReportedAsTemporaryTransportFailure` |
+| R-07 | The server serves many clients at once | `MeterBrokerHost`, `MeterSessionTracker`, broker options in `ServerComposition` | `AlertAndChurnTests.TwelveMetersCanConnectAndDisconnectRepeatedlyWithNoSessionsLeftOver`; demonstrated on video with twelve panels |
+| R-08 | The server stores readings | `Server/Storage/Repositories.cs`, `InMemoryRepositories` | `InMemoryRepositoriesTests`, `MeterReadingHandlerTests.StoresTheReadingAndAnAcceptedOutcome` |
+| R-09 | The server logs communication problems | `MeterBrokerHost` disconnect warnings, `TopicRouter` drop warnings, client `Console` retry logging | `TopicRouterTests.AnswersUnknownTopicsWithUnknownTopic`, `MalformedMessageTests.UnknownTopicGetsAnUnknownTopicErrorBack`, `MeterRunnerSessionTests.TimeoutIsRetriedAndLoggedAsAWarning` |
+| R-10 | The server calculates a bill | `Domain/BillingService` with `BillingOptions` | `BillingServiceTests.BillsTheWorkedExampleFromTheArchitectureDoc`, `BillingRulesTests.VatIsChargedOnEnergyPlusStandingChargeNotJustEnergy`, `HalfPenniesRoundUp` |
+| R-11 | The server pushes grid alerts to every client | `Alerts/GridAlertPublisher`, `Messaging/MqttMessagePublisher.PublishGridAlertAsync` | `AlertAndChurnTests.AGridAlertReachesAllTwelveMetersExactlyOnce`, `GridAlertPublisherTests.RotatesSeverityOnEachAlert`; demonstrated on video |
+| R-12 | Clients start with existing readings | `ServerComposition.StartAsync` seeds a baseline reading per configured meter | `StartupReadingsTests.StartupSeedsEveryMeterAndTheFirstLiveReadingProducesABill`, `MeterReadingHandlerTests.StoresTheFirstReadingWithoutBillingIt` |
+| R-13 | Twelve clients at once | `Client/Composition/ClientHost`, `--meters 12`, `appsettings.json` | `DashboardViewModelTests.DashboardCanHoldTwelveDistinctMeterPanels`, `AlertAndChurnTests`; demonstrated on video |
+| R-14 | Messages are JSON, carried over MQTT | `Contracts/MeterJson`, `MeterTopics`, `Messages/*`; broker in `MeterBrokerHost` | `ProtocolContractTests` (one round-trip test per DTO plus `FieldNamesInTheJsonStartWithALowercaseLetter`), `ContractBoundaryTests.EveryMessageRoundTripsThroughSharedJson`, `MeterTopicsTests` |
+| R-15 | A meter cannot read or write another meter's topic | `Messaging/TopicRouter.RouteAsync` (client id vs topic id) | `TopicRouterTests.AnswersAnotherMetersTopicWithNotAuthorisedOnTheSender` |
+| R-16 | Malformed input does not take the server down | `MeterJson.TryDeserialize`, `TopicRouter` catch-all, `MeterReadingHandler` malformed branch | `MalformedMessageTests.BrokenJsonIsPassedToTheHandlerWithoutCrashingTheServer`, `ServerKeepsWorkingAfterReceivingRubbish`, `MeterReadingHandlerTests.AnswersAMalformedPayloadWithMalformedMessage` |
+| R-17 | The client recovers when the server restarts, keeping the last bill marked stale | `MeterRunner` state machine + retry, `MeterPanelViewModel.MarkStale`, `BillGetHandler` resync on connect | `MeterRunnerSessionTests.RepeatedFailuresWaitOneThenTwoThenFourSeconds`, `MeterPanelRecoveryTests.KeepsBillStaleAfterDropUntilReconnectBillArrives`, `BillGetHandlerTests.PublishesTheStoredBill`; demonstrated on video |
+| R-18 | A platform-independent desktop UI | `Client` (Avalonia) | Demonstrated on macOS; **Windows build and tests run in CI, but the UI has not been verified by eye on Windows** — see gaps |
+| R-19 | Documented build and run instructions | `README.md`, `compose.yaml`, `src/SmartMeter.Server/Dockerfile` | Verified against a fresh clone on 2 December 2026: restore, `dotnet build`, 243 tests passing. Container path provided; see gaps |
 
 ### Gaps, stated rather than smoothed over
 
@@ -460,3 +480,4 @@ ADR-004 is recorded in §10 alongside the wire format it governs. These rational
 | ADR-005 | Containers for running the system, over installing the broker by hand | Agreed | §13 |
 
 After the contract freeze is announced, any wire change requires a seam-change issue, a short record here, the code change, and an extended conformance test in the same PR, reviewed by two people other than the author. No Friday announcement is recorded here until meeting notes confirm it.
+
